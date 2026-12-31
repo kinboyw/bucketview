@@ -28,16 +28,26 @@ jobs:
             command: npm run build:win
             artifact: bucketview-windows-x64
             manifest: latest-win32.yml
-          - name: macOS Intel
-            os: macos-15-intel
-            command: npm run build:mac
-            artifact: bucketview-macos-x64
+            assets: |
+              release/*.zip
+              release/latest-win32.yml
+          - name: macOS (Apple Silicon & Intel)
+            os: macos-15
+            command: npm run build:mac:all
+            artifact: bucketview-macos
             manifest: latest-darwin.yml
+            assets: |
+              release/*.dmg
+              release/*.zip
+              release/latest-darwin.yml
           - name: Linux x64
             os: ubuntu-latest
             command: npm run build:linux
             artifact: bucketview-linux-x64
             manifest: latest-linux.yml
+            assets: |
+              release/*.zip
+              release/latest-linux.yml
 
     steps:
       - name: Checkout
@@ -58,6 +68,33 @@ jobs:
       - name: Rebuild native modules for Electron
         run: npx electron-builder install-app-deps
 
+      - name: Fetch bundled rclone for macOS arm64
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -x bin/rclone-darwin-arm64 ]; then
+            (curl -fsSL "https://downloads.rclone.org/v1.74.1/rclone-v1.74.1-osx-arm64.zip" -o /tmp/rclone-arm64.zip \
+              || curl -fsSL "https://github.com/rclone/rclone/releases/download/v1.74.1/rclone-v1.74.1-osx-arm64.zip" -o /tmp/rclone-arm64.zip)
+            unzip -q -o /tmp/rclone-arm64.zip -d /tmp/rclone-arm64
+            mkdir -p bin
+            cp /tmp/rclone-arm64/rclone-v1.74.1-osx-arm64/rclone bin/rclone-darwin-arm64
+            chmod +x bin/rclone-darwin-arm64
+          fi
+
+      - name: Fetch bundled rclone for Linux x64
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -x bin/rclone-linux-x64 ]; then
+            (curl -fsSL "https://downloads.rclone.org/v1.74.1/rclone-v1.74.1-linux-amd64.zip" -o /tmp/rclone-linux.zip \
+              || curl -fsSL "https://github.com/rclone/rclone/releases/download/v1.74.1/rclone-v1.74.1-linux-amd64.zip" -o /tmp/rclone-linux.zip)
+            unzip -q -o /tmp/rclone-linux.zip -d /tmp/rclone-linux
+            mkdir -p bin
+            cp /tmp/rclone-linux/rclone-v1.74.1-linux-amd64/rclone bin/rclone-linux-x64
+            chmod +x bin/rclone-linux-x64
+          fi
 
       - name: Package application
         run: ${{ matrix.command }}
@@ -68,9 +105,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: |
-            release/*.zip
-            release/${{ matrix.manifest }}
+          path: ${{ matrix.assets }}
           if-no-files-found: error
           retention-days: 7
 
@@ -93,6 +128,9 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           expected=(
             "BucketView_${VERSION}_win32_x64.zip"
+            "BucketView_${VERSION}_darwin_arm64.dmg"
+            "BucketView_${VERSION}_darwin_arm64.zip"
+            "BucketView_${VERSION}_darwin_x64.dmg"
             "BucketView_${VERSION}_darwin_x64.zip"
             "BucketView_${VERSION}_linux_x64.zip"
             "latest-win32.yml"

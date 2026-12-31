@@ -60,16 +60,23 @@
   "afterAllArtifactBuild":"./generate-latest-yml.js",
   "mac": {
     "icon": "public/favicon.icns",
-    "artifactName": "BucketView_${version}_darwin_${arch}.zip",
-    "extraResources": [{"from":"bin/autoUpdater-darwin-${arch}", "to":"bin/autoUpdater-darwin-${arch}"}],
+    "artifactName": "BucketView_${version}_darwin_${arch}.${ext}",
     "target": [
+      {
+        "target": "dmg",
+        "arch": [
+          "arm64",
+          "x64"
+        ]
+      },
       {
         "target": "zip",
         "arch": [
+          "arm64",
           "x64"
         ]
       }
-    ],
+    ]
   },
   "win": {
     "icon": "public/favicon.ico",

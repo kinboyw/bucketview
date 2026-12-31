@@ -79,6 +79,24 @@ export default defineConfig(({ command, mode }) => {
             },
           },
         },
+        {
+          entry: 'electron/main/storage-workbench/durable-copy-worker.ts',
+          vite: {
+            build: {
+              sourcemap,
+              minify: isBuild,
+              outDir: 'dist-electron/main',
+              rollupOptions: {
+                external: ['electron', 'better-sqlite3'],
+                output: {
+                  entryFileNames: 'copy-store-worker.cjs',
+                  format: 'cjs',
+                  inlineDynamicImports: true,
+                },
+              },
+            },
+          },
+        },
       ]),
       // Use Node.js API in the Renderer-process
       renderer(),
@@ -96,7 +114,7 @@ export default defineConfig(({ command, mode }) => {
       },
     },
     optimizeDeps: {
-      include: ['pdfjs-dist'],
+      include: ['vue3-pdfjs > pdfjs-dist'],
     },
     server: process.env.VSCODE_DEBUG && (() => {
       const url = new URL(pkg.debug.env.VITE_DEV_SERVER_URL)

@@ -11,11 +11,25 @@ import { PluginEnsureResult } from './plugins/types';
 export const WINFSP_VERSION = '2.0.23075';
 export const WINFSP_MSI_URL = `https://github.com/winfsp/winfsp/releases/download/v2.0/winfsp-${WINFSP_VERSION}.msi`;
 
+export interface HostFuseDriverStatus {
+  readonly installed: boolean;
+  readonly label: string;
+}
+
 /**
- * 检查当前系统是否安装了 WinFsp 驱动
+ * 检测当前宿主系统的用户态文件系统挂载组件（Windows: WinFsp；macOS: 系统原生 /sbin/mount_nfs；Linux: /dev/fuse）
  */
-export function isWinFspInstalled(): boolean {
-  if (process.platform !== 'win32') return true; // 非 Windows 平台不需要 WinFsp (macOS 依赖 FUSE-T 或 macFUSE)
+export function detectHostFuseDriver(platform: NodeJS.Platform = process.platform): HostFuseDriverStatus {
+  if (platform === 'darwin') {
+    return {
+      installed: fs.existsSync('/sbin/mount_nfs'),
+      label: '系统原生 NFS',
+    };
+  }
+
+  if (platform !== 'win32') {
+    return { installed: fs.existsSync('/dev/fuse'), label: 'FUSE' };
+  }
 
   const programFiles = process.env['ProgramFiles'] || 'C:\\Program Files';
   const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
@@ -29,7 +43,7 @@ export function isWinFspInstalled(): boolean {
     path.join(windir, 'System32', 'winfsp-x64.dll'),
   ];
   for (const p of standardPaths) {
-    if (fs.existsSync(p)) return true;
+    if (fs.existsSync(p)) return { installed: true, label: 'WinFsp' };
   }
 
   // 2. 从 Windows 注册表精确读取 WinFsp 安装目录（用户可能安装在非 C 盘，如 D:\、H:\Software\WinSFP 等）
@@ -49,7 +63,7 @@ export function isWinFspInstalled(): boolean {
         if (match && match[1]) {
           const installDir = match[1].trim();
           if (fs.existsSync(path.join(installDir, 'bin', 'winfsp-x64.dll')) || fs.existsSync(installDir)) {
-            return true;
+            return { installed: true, label: 'WinFsp' };
           }
         }
       } catch {}
@@ -60,10 +74,17 @@ export function isWinFspInstalled(): boolean {
   try {
     const koffi = require('koffi');
     const lib = koffi.load('winfsp-x64.dll');
-    if (lib) return true;
+    if (lib) return { installed: true, label: 'WinFsp' };
   } catch {}
 
-  return false;
+  return { installed: false, label: 'WinFsp' };
+}
+
+/**
+ * 检查当前系统是否安装了所需的本地挂载驱动组件
+ */
+export function isWinFspInstalled(): boolean {
+  return detectHostFuseDriver().installed;
 }
 
 /**

@@ -1,7 +1,7 @@
 <template>
   <a-config-provider :theme="antdTheme">
-    <main :class="['preview-root', `preview-${payload?.fileType || 'loading'}`]">
-      <header class="preview-titlebar">
+  <main :class="['preview-root', `preview-${payload?.fileType || 'loading'}`]">
+      <header class="preview-titlebar" :class="{ 'is-macos': isMacOs }">
         <div class="preview-titlebar-content">
           <span class="preview-title" :title="payload?.title || '文件预览'">{{ payload?.title || '文件预览' }}</span>
           <span v-if="formattedFileSize" class="preview-file-size">{{ formattedFileSize }}</span>
@@ -102,8 +102,26 @@
               </span>
               <span v-else :class="['text-hint', { dirty: textDirty }]">
                 <span v-if="textDirty" class="dirty-dot"></span>
-                {{ payload.canSaveText === false ? '只读预览' : 'Ctrl+S 保存' }}
+                {{ payload.canSaveText === false ? '只读预览' : (savingText ? '正在保存到云端…' : (saveSuccessNote || `${saveShortcutLabel} 保存`)) }}
               </span>
+              <span
+                v-if="saveErrorText"
+                class="text-save-error"
+                :data-error-code="saveErrorCode || undefined"
+                role="alert"
+              >
+                {{ saveErrorText }}
+              </span>
+              <button
+                v-if="!payload.chunked && payload.canSaveText !== false"
+                type="button"
+                class="download-button"
+                aria-label="保存回写"
+                :disabled="!textDirty || savingText"
+                @click="triggerSaveFromFooter"
+              >
+                {{ savingText ? '保存中…' : `保存回写 (${saveShortcutLabel})` }}
+              </button>
               <button v-if="payload.chunked && (textEditorRef?.loadLimitReached || textDirty)" class="download-button" @click="requestDownload">
                 <DownloadOutlined /> 下载至本地
               </button>
@@ -135,7 +153,14 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { theme } from 'ant-design-vue';
+import {
+  Button as AButton,
+  ConfigProvider as AConfigProvider,
+  Modal as AModal,
+  Spin as ASpin,
+  Tooltip as ATooltip,
+  theme,
+} from 'ant-design-vue';
 import {
   ArrowDownOutlined,
   ArrowUpOutlined,
@@ -144,7 +169,7 @@ import {
   FullscreenExitOutlined,
   PlayCircleOutlined,
 } from '@ant-design/icons-vue';
-import ImageGallery from '../views/ImageGallery.vue';
+const ImageGallery = defineAsyncComponent(() => import('../views/ImageGallery.vue'));
 const VueOfficeDocx = defineAsyncComponent(() => import('../views/components/office/DocxPreview.vue'));
 const VueOfficeExcel = defineAsyncComponent(() => import('../views/components/office/ExcelPreview.vue'));
 const VueOfficePptx = defineAsyncComponent(() => import('../views/components/office/PptxPreview.vue'));
@@ -156,9 +181,22 @@ import type { PreloadPreviewWindow, PreviewWindowPayload } from '../../electron/
 
 const PREVIEW_TITLEBAR_HEIGHT = 32;
 const previewWindow = (window as any).previewWindow as PreloadPreviewWindow;
+const isMacOs = (() => {
+  try {
+    return (window as any).native?.osType?.() === 'Darwin' || /Mac/i.test(navigator.platform || '');
+  } catch {
+    return false;
+  }
+})();
+const saveShortcutLabel = isMacOs ? '⌘S' : 'Ctrl+S';
 const payload = ref<PreviewWindowPayload | null>(null);
 const textEditorRef = ref<any>();
 const textDirty = ref(false);
+const savingText = ref(false);
+const saveErrorText = ref('');
+const saveErrorCode = ref('');
+const saveSuccessNote = ref('');
+const pendingCloseAfterSave = ref(false);
 const closeConfirmOpen = ref(false);
 const officeScrollRef = ref<HTMLElement | null>(null);
 const officePresentationMode = ref(false);
@@ -167,6 +205,7 @@ const viewportWidth = ref(window.innerWidth);
 const viewportHeight = ref(window.innerHeight);
 let removeDataListener: (() => void) | undefined;
 let removeCloseRequestedListener: (() => void) | undefined;
+let removeSaveResultListener: (() => void) | undefined;
 let resizeTimer: ReturnType<typeof setTimeout> | undefined;
 
 const antdTheme = computed(() => ({
@@ -235,10 +274,16 @@ const applyPayload = async (nextPayload: PreviewWindowPayload) => {
   if (themeOnlyUpdate) return;
 
   textDirty.value = false;
+  savingText.value = false;
+  saveErrorText.value = '';
+  saveErrorCode.value = '';
+  saveSuccessNote.value = '';
+  pendingCloseAfterSave.value = false;
   closeConfirmOpen.value = false;
   previewWindow.setTextDirty(false);
   officePresentationMode.value = false;
   await nextTick();
+  (window as any).__bvPreviewSetText = (val: string) => textEditorRef.value?.setContent?.(val);
   officeRenderKey.value += 1;
   window.dispatchEvent(new Event('resize'));
 };
@@ -274,22 +319,52 @@ const handleFullscreenChange = () => {
 
 const handleTextDirtyChange = (dirty: boolean) => {
   textDirty.value = dirty;
+  if (dirty) {
+    saveSuccessNote.value = '';
+    saveErrorText.value = '';
+    saveErrorCode.value = '';
+  }
   previewWindow.setTextDirty(dirty);
 };
 
+const describePreviewSaveError = (code?: string): string => {
+  if (code === 'ETAG_CONFLICT') {
+    return '远端文件已被其他客户端修改（ETag 版本冲突），已中止覆盖以保护最新内容。';
+  }
+  if (code === 'PAYLOAD_TOO_LARGE') {
+    return '文本体积超过 2 MB 上限，请下载到本地编辑后再上传。';
+  }
+  if (code === 'CONNECTION_DATA_READ_ONLY') {
+    return '当前连接处于只读保护模式，禁止回写保存。';
+  }
+  return '保存到云端失败，请检查网络连接与写入权限后重试。';
+};
+
 const saveText = (content: string) => {
-  if (!payload.value || payload.value.canSaveText === false) return;
+  if (!payload.value || payload.value.canSaveText === false || savingText.value) return;
+  savingText.value = true;
+  saveErrorText.value = '';
+  saveErrorCode.value = '';
+  saveSuccessNote.value = '';
   previewWindow.saveText({ previewId: payload.value.id, content });
-  textEditorRef.value?.markSaved?.();
-  handleTextDirtyChange(false);
+  if (typeof previewWindow.onSaveTextResult !== 'function') {
+    savingText.value = false;
+    textEditorRef.value?.markSaved?.();
+    handleTextDirtyChange(false);
+  }
+};
+
+const triggerSaveFromFooter = () => {
+  const content = textEditorRef.value?.getCurrentContent?.();
+  if (typeof content === 'string') saveText(content);
 };
 
 const saveChangesAndClose = () => {
   const content = textEditorRef.value?.getCurrentContent?.();
   if (typeof content !== 'string') return;
-  saveText(content);
+  pendingCloseAfterSave.value = true;
   closeConfirmOpen.value = false;
-  previewWindow.confirmClose();
+  saveText(content);
 };
 
 const discardChangesAndClose = () => {
@@ -318,6 +393,27 @@ watch(() => payload.value?.theme, (value) => {
 onMounted(() => {
   removeDataListener = previewWindow.onData(applyPayload);
   removeCloseRequestedListener = previewWindow.onCloseRequested(handleCloseRequested);
+  if (typeof previewWindow.onSaveTextResult === 'function') {
+    removeSaveResultListener = previewWindow.onSaveTextResult(result => {
+      if (!payload.value || result.previewId !== payload.value.id) return;
+      savingText.value = false;
+      if (result.success) {
+        textEditorRef.value?.markSaved?.();
+        handleTextDirtyChange(false);
+        saveErrorText.value = '';
+        saveErrorCode.value = '';
+        saveSuccessNote.value = '已保存回写到云端';
+        if (pendingCloseAfterSave.value) {
+          pendingCloseAfterSave.value = false;
+          previewWindow.confirmClose();
+        }
+      } else {
+        pendingCloseAfterSave.value = false;
+        saveErrorCode.value = result.error || 'TEXT_SAVE_FAILED';
+        saveErrorText.value = describePreviewSaveError(result.error);
+      }
+    });
+  }
   previewWindow.ready();
   window.addEventListener('resize', handleResize);
   document.addEventListener('fullscreenchange', handleFullscreenChange);
@@ -326,6 +422,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   removeDataListener?.();
   removeCloseRequestedListener?.();
+  removeSaveResultListener?.();
   if (resizeTimer) clearTimeout(resizeTimer);
   window.removeEventListener('resize', handleResize);
   document.removeEventListener('fullscreenchange', handleFullscreenChange);
@@ -384,6 +481,10 @@ body,
   color: var(--preview-muted);
   -webkit-app-region: drag;
   user-select: none;
+}
+
+.preview-titlebar.is-macos .preview-titlebar-content {
+  padding: 0 24px 0 78px;
 }
 
 .preview-titlebar-content {
@@ -620,5 +721,48 @@ body,
   color: var(--preview-primary);
   background: color-mix(in srgb, var(--preview-primary) 14%, transparent);
   cursor: pointer;
+}
+
+.download-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.text-save-error {
+  color: #ef4444;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: content-box;
+  background-color: rgba(120, 136, 156, 0.34);
+  min-height: 28px;
+}
+
+::-webkit-scrollbar-thumb:hover,
+::-webkit-scrollbar-thumb:active {
+  border-width: 1px;
+  background-color: rgba(120, 136, 156, 0.56);
 }
 </style>

@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BucketView 1.0 · 生产级体验重构原型</title>
+<style>
+  :root {
+    --bv-background: #f1f3f6;
+    --bv-surface: #ffffff;
+    --bv-surface-subtle: #f8fafc;
+    --bv-border: #e8ebef;
+    --bv-border-strong: #d3dae3;
+    --bv-text: #26374b;
+    --bv-muted: #738091;
+    --bv-accent: #1890ff;
+    --bv-accent-soft: #e3effc;
+    --bv-hover: #edf1f6;
+    --bv-success: #16876a;
+    --bv-success-soft: #e6f6f1;
+    --bv-warning: #936522;
+    --bv-warning-soft: #fff7e8;
+    --bv-danger: #bd3434;
+    --bv-danger-soft: #fef2f2;
+    --bv-radius: 6px;
+    --bv-shadow-card: 0 4px 16px rgba(35, 59, 85, 0.06);
+    --bv-shadow-drawer: -8px 0 28px rgba(22, 37, 60, 0.12);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: var(--bv-background);
+    color: var(--bv-text);
+    font-size: 13px;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Top Prototype Switcher */
+  .proto-bar {
+    height: 40px;
+    padding: 0 14px;
+    background: var(--bv-surface);
+    border-bottom: 1px solid var(--bv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .proto-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .proto-badge {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bv-accent-soft);
+    color: var(--bv-accent);
+  }
+  .proto-tabs { display: flex; gap: 6px; }
+  .ptab {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--bv-border);
+    background: var(--bv-surface);
+    color: var(--bv-muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .ptab:hover { background: var(--bv-hover); color: var(--bv-text); }
+  .ptab.active { background: var(--bv-accent); border-color: var(--bv-accent); color: #fff; font-weight: 500; }
+
+  /* Application Shell */
+  .app-shell {
+    flex: 1;
+    display: flex;
+    padding: 8px 12px 12px 0;
+    min-height: 0;
+    position: relative;
+  }
+
+  /* Left Connection Sidebar (186px) */
+  .sidebar {
+    width: 186px;
+    padding: 6px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .sb-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 4px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--bv-muted);
+  }
+  .group-card {
+    border-left: 3px solid #2563eb;
+    background: rgba(37, 99, 235, 0.04);
+    border-radius: 6px;
+    padding: 6px;
+    margin-bottom: 8px;
+  }
+  .group-card.emerald {
+    border-left-color: #059669;
+    background: rgba(5, 150, 105, 0.04);
+  }
+  .group-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    margin-bottom: 5px;
+    padding: 0 2px;
+  }
+  .group-dot { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; }
+  .group-card.emerald .group-dot { background: #059669; }
+  .conn-item {
+    padding: 6px 8px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 12.5px;
+  }
+  .conn-item:hover { background: var(--bv-hover); }
+  .conn-item.active { background: var(--bv-surface); box-shadow: 0 1px 3px rgba(38,55,75,0.08); font-weight: 600; }
+  .conn-item > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .conn-badges { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .mount-chip {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--bv-success-soft);
+    color: var(--bv-success);
+    font-size: 10px;
+    font-weight: 600;
+    font-family: ui-monospace, Consolas, monospace;
+  }
+  .ro-chip {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--bv-warning-soft);
+    color: var(--bv-warning);
+    font-size: 10px;
+    font-weight: 500;
+  }
+  .bookmark-sec { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--bv-border); }
+  .bm-item {
+    padding: 5px 8px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--bv-text);
+    cursor: pointer;
+  }
+  .bm-item:hover { background: var(--bv-hover); }
+  .sb-footer { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--bv-border); }
+  .sb-foot-btn {
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--bv-text);
+    font-size: 12.5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+  }
+  .sb-foot-btn:hover { background: var(--bv-hover); }
+
+  /* Main Workspace Surface */
+  .main-card {
+    flex: 1;
+    background: var(--bv-surface);
+    border: 1px solid var(--bv-border);
+    border-radius: 10px;
+    box-shadow: var(--bv-shadow-card);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Source Tabs + Global Actions */
+  .tabs-bar {
+    height: 40px;
+    padding: 0 12px;
+    background: var(--bv-surface-subtle);
+    border-bottom: 1px solid var(--bv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .tab-list { display: flex; align-items: center; gap: 6px; }
+  .tab-pill {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--bv-muted);
+    cursor: pointer;
+  }
+  .tab-pill.active {
+    background: var(--bv-surface);
+    border-color: var(--bv-border);
+    color: var(--bv-text);
+    font-weight: 600;
+  }
+  .top-actions { display: flex; align-items: center; gap: 6px; }
+  .btn {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--bv-border-strong);
+    background: var(--bv-surface);
+    color: var(--bv-text);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+  }
+  .btn:hover { background: var(--bv-hover); }
+  .btn.primary { background: var(--bv-accent); border-color: var(--bv-accent); color: #fff; }
+  .btn.soft { background: var(--bv-accent-soft); border-color: transparent; color: var(--bv-accent); }
+  .split-btn { display: inline-flex; }
+  .split-btn .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .split-btn .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; padding: 0 6px; }
+
+  /* Dual Compare Bar (Unified Top Strip replacing redundant rows) */
+  .compare-bar {
+    height: 36px;
+    padding: 0 14px;
+    background: var(--bv-surface);
+    border-bottom: 1px solid var(--bv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .chip-group { display: flex; align-items: center; gap: 4px; }
+  .filter-chip {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: 1px solid var(--bv-border);
+    background: var(--bv-surface-subtle);
+    color: var(--bv-muted);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .filter-chip.active {
+    background: var(--bv-accent-soft);
+    border-color: rgba(24, 144, 255, 0.35);
+    color: var(--bv-accent);
+    font-weight: 600;
+  }
+
+  /* Dual Panes */
+  .dual-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 0;
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-right: 1px solid var(--bv-border);
+  }
+  .pane:last-child { border-right: none; }
+  .pane-head {
+    height: 40px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--bv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pane-tag { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--bv-hover); color: var(--bv-muted); font-weight: 600; }
+
+  /* Segmented Search (Current List | Remote Prefix) */
+  .seg-search {
+    height: 28px;
+    border: 1px solid var(--bv-border-strong);
+    border-radius: 6px;
+    background: var(--bv-surface);
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    flex: 1;
+    max-width: 280px;
+  }
+  .seg-search input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--bv-text);
+  }
+  .seg-mode {
+    display: flex;
+    background: var(--bv-surface-subtle);
+    border-left: 1px solid var(--bv-border);
+    height: 100%;
+  }
+  .seg-mode span {
+    padding: 0 7px;
+    display: flex;
+    align-items: center;
+    font-size: 11px;
+    color: var(--bv-muted);
+    cursor: pointer;
+  }
+  .seg-mode span.active {
+    background: var(--bv-accent-soft);
+    color: var(--bv-accent);
+    font-weight: 600;
+  }
+
+  .loc-bar {
+    height: 34px;
+    padding: 0 12px;
+    background: var(--bv-surface-subtle);
+    border-bottom: 1px solid var(--bv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .crumbs { display: flex; align-items: center; gap: 4px; color: var(--bv-muted); overflow: hidden; white-space: nowrap; }
+  .crumb-cur { color: var(--bv-text); font-weight: 600; }
+
+  /* File Table with WP-31 Suffix Pill + Diff Badge */
+  .file-table-head, .file-row {
+    display: grid;
+    grid-template-columns: 28px minmax(140px, 1fr) 58px 66px 64px;
+    align-items: center;
+    padding: 0 10px;
+  }
+  .file-table-head {
+    height: 32px;
+    border-bottom: 1px solid var(--bv-border);
+    font-size: 11.5px;
+    color: var(--bv-muted);
+    font-weight: 600;
+  }
+  .file-rows { flex: 1; overflow-y: auto; }
+  .file-row {
+    height: 41px;
+    border-bottom: 1px solid var(--bv-border);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .file-row:hover { background: var(--bv-hover); }
+  .file-row.drop-target {
+    background: var(--bv-accent-soft);
+    outline: 1.5px solid var(--bv-accent);
+    outline-offset: -2px;
+  }
+  .name-cell { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .name-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ext-pill {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--bv-surface-subtle);
+    border: 1px solid var(--bv-border);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 10px;
+    color: var(--bv-text);
+  }
+  .diff-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    text-align: center;
+  }
+  .diff-only { background: var(--bv-accent-soft); color: var(--bv-accent); }
+  .diff-size { background: var(--bv-warning-soft); color: var(--bv-warning); }
+  .diff-same { background: var(--bv-surface-subtle); color: var(--bv-muted); }
+
+  /* Persistent Bottom Mini Transfer Bar */
+  .mini-transfer-bar {
+    height: 46px;
+    padding: 0 14px;
+    background: var(--bv-surface-subtle);
+    border-top: 1px solid var(--bv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .mini-progress-wrap { flex: 1; max-width: 340px; display: flex; align-items: center; gap: 10px; }
+  .progress-track {
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bv-border);
+    overflow: hidden;
+  }
+  .progress-fill { width: 68%; height: 100%; background: var(--bv-accent); border-radius: 999px; }
+
+  /* Slide-Over Preflight Drawer (440px) */
+  .slide-drawer {
+    position: absolute;
+    top: 76px;
+    right: 0;
+    bottom: 46px;
+    width: 440px;
+    background: var(--bv-surface);
+    border-left: 1px solid var(--bv-border);
+    box-shadow: var(--bv-shadow-drawer);
+    display: flex;
+    flex-direction: column;
+    z-index: 20;
+  }
+  .drawer-head {
+    height: 48px;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--bv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .drawer-body { flex: 1; padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat-box {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--bv-surface-subtle);
+    border: 1px solid var(--bv-border);
+  }
+  .stat-num { font-size: 16px; font-weight: 700; margin-top: 2px; }
+  .drawer-foot {
+    padding: 12px 16px;
+    border-top: 1px solid var(--bv-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* View 2: Clean Settings & Connection Setup */
+  .settings-view, .inspector-view { display: none; flex: 1; min-height: 0; }
+  .settings-view.open, .inspector-view.open { display: flex; }
+  .settings-nav {
+    width: 196px;
+    padding: 14px 10px;
+    background: var(--bv-surface-subtle);
+    border-right: 1px solid var(--bv-border);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .snav-item {
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--bv-text);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .snav-item.active { background: var(--bv-accent-soft); color: var(--bv-accent); font-weight: 600; }
+  .settings-content { flex: 1; padding: 18px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; }
+  .tpl-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .tpl-card {
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--bv-border);
+    background: var(--bv-surface);
+    text-align: center;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .tpl-card.active { border-color: var(--bv-accent); background: var(--bv-accent-soft); color: var(--bv-accent); font-weight: 600; }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--bv-text); }
+  .fake-input {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid var(--bv-border-strong);
+    background: var(--bv-surface);
+    display: flex;
+    align-items: center;
+    font-size: 12.5px;
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <div class="proto-title">
+    <span>BucketView · 1.0 生产级体验重构原型</span>
+    <span class="proto-badge">Ardot v0.4 -> v1.0 升级规格</span>
+  </div>
+  <div class="proto-tabs">
+    <button class="ptab active" id="tab-dual" onclick="showTab('dual')">1. 双栏协同 + 滑出预演 + 迷你传输条</button>
+    <button class="ptab" id="tab-settings" onclick="showTab('settings')">2. 连接向导与精简配置中心</button>
+    <button class="ptab" id="tab-preview" onclick="showTab('preview')">3. 对象详情与预览编辑</button>
+  </div>
+</div>
+
+<!-- TAB 1: Dual Compare + Slide-Over Preflight + Mini Transfer Bar -->
+<div class="app-shell" id="view-dual">
+  <aside class="sidebar">
+    <div>
+      <div class="sb-head">
+        <span>存储连接</span>
+        <span style="color:var(--bv-accent);cursor:pointer;">+ 新建</span>
+      </div>
+      <div class="group-card">
+        <div class="group-title"><span class="group-dot"></span><span>生产媒资库</span></div>
+        <div class="conn-item active">
+          <span>阿里云 OSS · 主库</span>
+          <div class="conn-badges">
+            <span class="mount-chip" title="已挂载本地磁盘 Z:">Z:</span>
+            <span title="配置已保护">🔒</span>
+          </div>
+        </div>
+        <div class="conn-item">
+          <span>腾讯云 COS · 备库</span>
+          <div class="conn-badges"><span class="ro-chip">只读</span></div>
+        </div>
+      </div>
+      <div class="group-card emerald">
+        <div class="group-title"><span class="group-dot"></span><span>本地目录</span></div>
+        <div class="conn-item"><span>项目导出目录</span></div>
+      </div>
+
+      <div class="bookmark-sec">
+        <div class="sb-head" style="padding-bottom:4px;"><span>常用路径书签</span></div>
+        <div class="bm-item">★ <span>media-prod / 2026 / raw</span></div>
+        <div class="bm-item">★ <span>release-builds / v1.0</span></div>
+      </div>
+    </div>
+
+    <div class="sb-footer">
+      <button class="sb-foot-btn"><span>磁盘挂载管理</span><span class="mount-chip">1 已挂载</span></button>
+      <button class="sb-foot-btn" onclick="showTab('settings')"><span>偏好与连接设置</span><span>⚙</span></button>
+    </div>
+  </aside>
+
+  <main class="main-card">
+    <div class="tabs-bar">
+      <div class="tab-list">
+        <div class="tab-pill active">阿里云 OSS · 主库</div>
+        <div class="tab-pill">腾讯云 COS · 备库</div>
+      </div>
+      <div class="top-actions">
+        <button class="btn">上传</button>
+        <div class="split-btn">
+          <button class="btn" title="直接下载到默认目录">下载</button>
+          <button class="btn" title="另存到指定目录…">▾</button>
+        </div>
+        <button class="btn">已开目标对比</button>
+        <button class="btn primary" onclick="toggleDrawer()">确认同步 (3)</button>
+      </div>
+    </div>
+
+    <div class="compare-bar">
+      <div class="chip-group">
+        <span style="font-size:12px;font-weight:600;margin-right:6px;">目录对比</span>
+        <button class="filter-chip active">全部 (6)</button>
+        <button class="filter-chip">仅源端 (2)</button>
+        <button class="filter-chip">内容有差异 (1)</button>
+      </div>
+      <span style="font-size:11.5px;color:var(--bv-muted);">支持直接将左侧文件拖拽至右侧目标目录投放</span>
+    </div>
+
+    <div class="dual-grid">
+      <!-- Source Pane -->
+      <section class="pane">
+        <div class="pane-head">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="pane-tag">源端</span>
+            <strong>media-prod</strong>
+          </div>
+          <div class="seg-search">
+            <input value="" placeholder="搜索文件名…" />
+            <div class="seg-mode">
+              <span class="active">当前列表</span>
+              <span>远端前缀</span>
+            </div>
+          </div>
+        </div>
+        <div class="loc-bar">
+          <div class="crumbs"><span>media-prod</span> / <span>…</span> / <span class="crumb-cur">deliverables</span></div>
+          <span>★ 已收藏</span>
+        </div>
+        <div class="file-table-head">
+          <input type="checkbox" checked />
+          <span>名称</span>
+          <span>后缀</span>
+          <span>大小</span>
+          <span>对比</span>
+        </div>
+        <div class="file-rows">
+          <div class="file-row">
+            <input type="checkbox" checked />
+            <div class="name-cell"><span style="color:#059669">🖼</span><span class="name-txt">hero-banner-v2.png</span></div>
+            <span><span class="ext-pill">.png</span></span>
+            <span>2.4 MB</span>
+            <span><span class="diff-badge diff-only">仅源端</span></span>
+          </div>
+          <div class="file-row">
+            <input type="checkbox" checked />
+            <div class="name-cell"><span style="color:#dc2626">📄</span><span class="name-txt">release-spec-2026.pdf</span></div>
+            <span><span class="ext-pill">.pdf</span></span>
+            <span>4.8 MB</span>
+            <span><span class="diff-badge diff-size">大小不同</span></span>
+          </div>
+          <div class="file-row">
+            <input type="checkbox" />
+            <div class="name-cell"><span style="color:#0891b2">🧾</span><span class="name-txt">bucket-policy.json</span></div>
+            <span><span class="ext-pill">.json</span></span>
+            <span>12 KB</span>
+            <span><span class="diff-badge diff-same">已同步</span></span>
+          </div>
+          <div class="file-row">
+            <input type="checkbox" checked />
+            <div class="name-cell"><span style="color:#ea580c">📦</span><span class="name-txt">assets-bundle.tar.gz</span></div>
+            <span><span class="ext-pill">.tar.gz</span></span>
+            <span>38.1 MB</span>
+            <span><span class="diff-badge diff-only">仅源端</span></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Target Pane (with Cross-Pane Drop Highlight) -->
+      <section class="pane">
+        <div class="pane-head">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="pane-tag">目标</span>
+            <strong>cos-backup</strong>
+          </div>
+          <div class="seg-search">
+            <input value="" placeholder="搜索文件名…" />
+            <div class="seg-mode">
+              <span class="active">当前列表</span>
+              <span>远端前缀</span>
+            </div>
+          </div>
+        </div>
+        <div class="loc-bar">
+          <div class="crumbs"><span>cos-backup</span> / <span class="crumb-cur">mirror-2026</span></div>
+          <span style="color:var(--bv-warning)">只读保护已关闭</span>
+        </div>
+        <div class="file-table-head">
+          <input type="checkbox" />
+          <span>名称</span>
+          <span>后缀</span>
+          <span>大小</span>
+          <span>状态</span>
+        </div>
+        <div class="file-rows">
+          <div class="file-row drop-target">
+            <input type="checkbox" />
+            <div class="name-cell"><span style="color:#1890ff">📁</span><span class="name-txt">deliverables/</span></div>
+            <span style="color:var(--bv-muted);font-size:11px;">目录</span>
+            <span>—</span>
+            <span style="color:var(--bv-accent);font-size:11px;font-weight:600;">松开投放到此</span>
+          </div>
+          <div class="file-row">
+            <input type="checkbox" />
+            <div class="name-cell"><span style="color:#dc2626">📄</span><span class="name-txt">release-spec-2026.pdf</span></div>
+            <span><span class="ext-pill">.pdf</span></span>
+            <span>4.1 MB</span>
+            <span><span class="diff-badge diff-size">旧版本</span></span>
+          </div>
+          <div class="file-row">
+            <input type="checkbox" />
+            <div class="name-cell"><span style="color:#0891b2">🧾</span><span class="name-txt">bucket-policy.json</span></div>
+            <span><span class="ext-pill">.json</span></span>
+            <span>12 KB</span>
+            <span><span class="diff-badge diff-same">已一致</span></span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 440px Slide-Over Preflight Drawer (keeps left pane visible) -->
+    <aside class="slide-drawer" id="preflight-drawer">
+      <div class="drawer-head">
+        <div>
+          <strong style="font-size:14px;">确认传输计划</strong>
+          <div style="font-size:11.5px;color:var(--bv-muted);">media-prod/deliverables → cos-backup/mirror-2026</div>
+        </div>
+        <button class="btn" onclick="toggleDrawer()">收起</button>
+      </div>
+      <div class="drawer-body">
+        <div class="stat-row">
+          <div class="stat-box"><div style="font-size:11px;color:var(--bv-muted);">新增</div><div class="stat-num" style="color:var(--bv-success);">2</div></div>
+          <div class="stat-box"><div style="font-size:11px;color:var(--bv-muted);">将覆盖</div><div class="stat-num" style="color:var(--bv-warning);">1</div></div>
+          <div class="stat-box"><div style="font-size:11px;color:var(--bv-muted);">总大小</div><div class="stat-num">45.3 MB</div></div>
+        </div>
+        <div style="padding:10px;border-radius:6px;background:var(--bv-warning-soft);color:var(--bv-warning);font-size:12px;">
+          存在 1 项同名文件体积不同，可在下方选择覆盖或跳过已有项。
+        </div>
+        <div style="border:1px solid var(--bv-border);border-radius:6px;overflow:hidden;">
+          <div style="padding:8px 10px;background:var(--bv-surface-subtle);border-bottom:1px solid var(--bv-border);font-size:12px;font-weight:600;">变更预览 (3 项)</div>
+          <div style="padding:8px 10px;border-bottom:1px solid var(--bv-border);display:flex;justify-content:space-between;font-size:12px;">
+            <span>hero-banner-v2.png</span><span style="color:var(--bv-success);font-weight:600;">新增 · 2.4 MB</span>
+          </div>
+          <div style="padding:8px 10px;border-bottom:1px solid var(--bv-border);display:flex;justify-content:space-between;font-size:12px;">
+            <span>release-spec-2026.pdf</span><span style="color:var(--bv-warning);font-weight:600;">覆盖 · 4.8 MB</span>
+          </div>
+          <div style="padding:8px 10px;display:flex;justify-content:space-between;font-size:12px;">
+            <span>assets-bundle.tar.gz</span><span style="color:var(--bv-success);font-weight:600;">新增 · 38.1 MB</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>同名冲突处理</label>
+          <div class="fake-input">仅覆盖更新或体积不同的文件</div>
+        </div>
+      </div>
+      <div class="drawer-foot">
+        <button class="btn">存为常用任务</button>
+        <div style="display:flex;gap:8px;">
+          <button class="btn">取消</button>
+          <button class="btn primary">开始传输</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Persistent Bottom Mini Transfer Bar -->
+    <footer class="mini-transfer-bar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span style="padding:2px 7px;border-radius:999px;background:var(--bv-accent-soft);color:var(--bv-accent);font-size:11px;font-weight:600;">传输中 2 项</span>
+        <span style="font-size:12.5px;font-weight:500;">media-prod → 本地默认下载</span>
+      </div>
+      <div class="mini-progress-wrap">
+        <div class="progress-track"><div class="progress-fill"></div></div>
+        <span style="font-size:12px;font-family:ui-monospace,Consolas,monospace;">68% · 42.6 MB/s</span>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn">打开传输记录</button>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<!-- TAB 2: Deconstructed Settings & Connection Wizard -->
+<div class="app-shell hidden" id="view-settings">
+  <main class="main-card" style="flex-direction:row;">
+    <nav class="settings-nav">
+      <div class="snav-item active"><span>连接与凭据</span><span>4</span></div>
+      <div class="snav-item"><span>磁盘挂载管理</span><span>1</span></div>
+      <div class="snav-item"><span>下载与通用设置</span></div>
+      <div class="snav-item"><span>运行环境与组件</span></div>
+    </nav>
+    <div class="settings-content">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <div>
+          <h2 style="font-size:16px;">编辑连接 · 阿里云 OSS 主库</h2>
+          <div style="font-size:12px;color:var(--bv-muted);margin-top:2px;">选择服务商模板并填入密钥，即可一键探测可用存储桶</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn">测试连接</button>
+          <button class="btn primary">保存更改</button>
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:12px;font-weight:600;margin-bottom:8px;">1. 选择存储服务商模板</div>
+        <div class="tpl-grid">
+          <div class="tpl-card active">阿里云 OSS</div>
+          <div class="tpl-card">腾讯云 COS</div>
+          <div class="tpl-card">Cloudflare R2</div>
+          <div class="tpl-card">MinIO / 私有云</div>
+          <div class="tpl-card">AWS S3</div>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field"><label>连接显示名称</label><div class="fake-input">阿里云 OSS · 主库</div></div>
+        <div class="field"><label>所属分组</label><div class="fake-input">生产媒资库</div></div>
+        <div class="field"><label>访问端点 (Endpoint)</label><div class="fake-input">oss-cn-hangzhou.aliyuncs.com</div></div>
+        <div class="field"><label>访问作用域</label><div class="fake-input">指定桶：media-prod</div></div>
+        <div class="field"><label>AccessKey ID</label><div class="fake-input">LTAI5t••••••••••••9A2F</div></div>
+        <div class="field"><label>AccessKey Secret</label><div class="fake-input">••••••••••••••（系统加密保存）</div></div>
+      </div>
+
+      <div style="display:flex;gap:16px;padding:12px;border-radius:8px;background:var(--bv-surface-subtle);border:1px solid var(--bv-border);">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;"><input type="checkbox" checked /> 锁定连接参数（防误改配置）</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;"><input type="checkbox" /> 开启只读保护（禁止上传、重命名与删除）</label>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;border-top:1px solid var(--bv-border);color:var(--bv-muted);font-size:12px;">
+        <span>▸ 高级传输与 S3 兼容参数 (11)</span>
+        <span>▸ 最近 20 条配置修改记录与恢复</span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- TAB 3: S3 Object Detail & Editable Text Preview Window -->
+<div class="app-shell hidden" id="view-preview">
+  <main class="main-card">
+    <div class="tabs-bar">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="ext-pill">.json</span>
+        <strong>bucket-policy.json</strong>
+        <span style="font-size:12px;color:var(--bv-muted);">12.4 KB · 预览与轻量编辑</span>
+      </div>
+      <div class="top-actions">
+        <button class="btn">编辑 Header</button>
+        <button class="btn">分享链接</button>
+        <button class="btn">下载</button>
+        <button class="btn primary">保存回写 (Ctrl+S)</button>
+      </div>
+    </div>
+    <div style="flex:1;display:grid;grid-template-columns:1fr 340px;min-height:0;">
+      <pre style="padding:16px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.6;background:#fbfcfd;overflow:auto;">{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::media-prod/*"
+    }
+  ]
+}</pre>
+      <aside style="border-left:1px solid var(--bv-border);padding:14px 16px;display:flex;flex-direction:column;gap:12px;background:var(--bv-surface);">
+        <strong style="font-size:13.5px;">对象属性与响应头</strong>
+        <div class="field"><label>内容类型 (Content-Type)</label><div class="fake-input">application/json; charset=utf-8</div></div>
+        <div class="field"><label>缓存策略 (Cache-Control)</label><div class="fake-input">public, max-age=3600</div></div>
+        <div class="field"><label>ETag</label><div class="fake-input" style="color:var(--bv-muted);">"9f8e7d6c5b4a3210"</div></div>
+        <div style="margin-top:auto;display:flex;gap:8px;justify-content:flex-end;">
+          <button class="btn soft">生成限时分享链接</button>
+          <button class="btn primary">应用属性</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<script>
+  function showTab(t) {
+    ['dual', 'settings', 'preview'].forEach(k => {
+      document.getElementById('view-' + k).classList.toggle('hidden', k !== t);
+      document.getElementById('tab-' + k).classList.toggle('active', k === t);
+    });
+  }
+  function toggleDrawer() {
+    document.getElementById('preflight-drawer').classList.toggle('hidden');
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "name": "bucketview-ui-lab",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config vite.config.ts",
+    "build": "vue-tsc --noEmit && vite build --config vite.config.ts",
+    "pretest": "npm run build",
+    "test": "node scripts/verify-s3-catalog.mjs && node scripts/verify-ui-lab.mjs && node scripts/verify-demo.mjs && node scripts/verify-context-menu.mjs && node scripts/verify-completion.mjs",
+    "test:demo": "node scripts/verify-demo.mjs"
+  },
+  "dependencies": {
+    "@lucide/vue": "1.71.0",
+    "@tanstack/vue-virtual": "3.13.52",
+    "pinia": "3.0.4",
+    "reka-ui": "2.11.0",
+    "vue": "3.5.45"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "5.2.4",
+    "playwright-core": "1.56.1",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vue-tsc": "3.2.8"
+  }
+}

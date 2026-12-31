@@ -1,0 +1,80 @@
+{
+  "date": "2026-11-10",
+  "stage": "UI-02-partial",
+  "execution": "Node REPL with Playwright and isolated headless installed Chrome",
+  "application": "npm run build:app output",
+  "adapter": "fictional preload native/storage fixtures; no storage credentials, storage network, or storage writes",
+  "fixture": "scripts/fixtures/directory-navigation-renderer.mjs",
+  "harness": "scripts/verify-directory-navigation-renderer.mjs",
+  "checks": [
+    {
+      "name": "navigation belongs to storage view, not connection sidebar",
+      "pass": true
+    },
+    {
+      "name": "multilevel expansion selects deep content",
+      "path": "alpha/nested/deep",
+      "pass": true
+    },
+    {
+      "name": "hide and show preserve path and expanded ancestors",
+      "pass": true
+    },
+    {
+      "name": "same connection tabs isolate path search and expansion",
+      "tabs": 2,
+      "pass": true
+    },
+    {
+      "name": "empty partial page remains pageable",
+      "cursor": "next",
+      "pass": true
+    },
+    {
+      "name": "denied branch retries without removing siblings",
+      "pass": true
+    },
+    {
+      "name": "late branch cannot paint another tab or revive cancelled branch",
+      "pass": true
+    },
+    {
+      "name": "direct deep path loads previously unloaded ancestors",
+      "pass": true
+    },
+    {
+      "name": "reactive connection revision reloads active root",
+      "pass": true
+    },
+    {
+      "name": "explicit browse targets and no page or console errors",
+      "requestCount": 46,
+      "pass": true
+    },
+    {
+      "name": "directory navigation has distinct light dark and selected states",
+      "light": {
+        "background": "rgb(255, 255, 255)",
+        "text": "rgb(51, 65, 85)",
+        "selected": "rgb(244, 246, 248)"
+      },
+      "dark": {
+        "background": "rgb(20, 20, 20)",
+        "text": "rgb(226, 232, 240)",
+        "selected": "rgb(39, 52, 59)"
+      },
+      "pass": true
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "notEstablished": [
+    "Electron process restart and abnormal exit",
+    "real S3 provider integration",
+    "trusted main-process browse session and complete RequestStamp",
+    "file list cache and DOM budgets",
+    "dual StorageView renderer",
+    "settings center form regression",
+    "real transfer parameter or execution support"
+  ]
+}

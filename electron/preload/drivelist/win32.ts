@@ -1,9 +1,8 @@
-import { exec } from "node:child_process";
 import { DriveDataInterface } from "../types";
 
 let getLogicalDrivesFunc: (() => number) | null | undefined;
 
-function getKernel32LogicalDrives(): number {
+export function getKernel32LogicalDrivesBitmask(): number {
   if (getLogicalDrivesFunc === undefined) {
     try {
       const koffi = require('koffi');
@@ -14,62 +13,27 @@ function getKernel32LogicalDrives(): number {
       getLogicalDrivesFunc = null;
     }
   }
-  return getLogicalDrivesFunc ? getLogicalDrivesFunc() : 0;
-}
-
-function getExistingDriveLetters(): DriveDataInterface[] {
-  const drives: DriveDataInterface[] = [];
-  const bitmask = getKernel32LogicalDrives();
-  if (bitmask > 0) {
-    for (let i = 0; i < 26; i++) {
-      if ((bitmask & (1 << i)) !== 0) {
-        const mountpoint = `${String.fromCharCode(65 + i)}:`;
-        drives.push({ total: 0, used: 0, available: 0, percentageUsed: 0, mountpoint, name: "" });
-      }
-    }
+  try {
+    return getLogicalDrivesFunc ? Number(getLogicalDrivesFunc()) || 0 : 0;
+  } catch {
+    return 0;
   }
-  return drives;
 }
 
-export const execDriveList = (cb: any) => {
-  // 优先通过 Win32 API GetLogicalDrives() 获取，速度仅微秒级且不会阻塞或依赖外部进程
-  const fastDrives = getExistingDriveLetters();
-  if (fastDrives.length > 0) {
-    // 补充查询 net use 获取网络驱动器映射，避免丢失断开状态的网络盘
-    exec("net use", { windowsHide: true, timeout: 2000 }, (netUseErr, netUseStdout) => {
-      if (!netUseErr && netUseStdout) {
-        const netLines = netUseStdout.split("\n");
-        for (const line of netLines) {
-          const match = line.trim().match(/^(\w+)\s+([A-Z]:)\s+/);
-          if (match) {
-            const driveLetter = match[2];
-            if (!fastDrives.some(d => d.mountpoint === driveLetter)) {
-              fastDrives.push({ total: 0, used: 0, available: 0, percentageUsed: 0, mountpoint: driveLetter, name: "" });
-            }
-          }
-        }
-      }
-      cb(null, fastDrives);
-    });
+export const execDriveList = (cb: (err: Error | null, drives?: DriveDataInterface[]) => void) => {
+  // 仅使用 Win32 GetLogicalDrives() 结构化位掩码，不调用 net use 文本解析回退。
+  const bitmask = getKernel32LogicalDrivesBitmask();
+  if (bitmask <= 0) {
+    cb(new Error('DRIVE_DISCOVERY_UNAVAILABLE'));
     return;
   }
-
-  // 兜底：使用 net use 与 A-Z 快速推断
-  exec("net use", { windowsHide: true, timeout: 3000 }, (_netErr, netUseStdout) => {
-    const drives: DriveDataInterface[] = [];
-    if (netUseStdout) {
-      const netLines = netUseStdout.split("\n");
-      for (const line of netLines) {
-        const match = line.trim().match(/^(\w+)\s+([A-Z]:)\s+/);
-        if (match) {
-          const driveLetter = match[2];
-          if (!drives.some(d => d.mountpoint === driveLetter)) {
-            drives.push({ total: 0, used: 0, available: 0, percentageUsed: 0, mountpoint: driveLetter, name: "" });
-          }
-        }
-      }
+  const drives: DriveDataInterface[] = [];
+  for (let i = 0; i < 26; i++) {
+    if ((bitmask & (1 << i)) !== 0) {
+      const mountpoint = `${String.fromCharCode(65 + i)}:`;
+      drives.push({ total: 0, used: 0, available: 0, percentageUsed: 0, mountpoint, name: "" });
     }
-    cb(null, drives);
-  });
+  }
+  cb(null, drives);
 };
 

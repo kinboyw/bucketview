@@ -6,17 +6,36 @@ import nodeHttp from "node:http";
 import nodeNet from "node:net";
 import nodeCrypto from "node:crypto";
 import { Connection, MountTarget, FuseMountResponse, FuseUmountResponse, FuseMountStatus, FuseMountStatusResponse, VfsRefreshVerifiedResult } from "../types";
-import { getDriveList } from "../drivelist";
+import { getDriveSnapshot } from "../drivelist";
 import { Platform, sleep } from "../../common";
 import Store from "electron-store";
 import { decryptConnectionSecrets, encryptConnectionSecrets } from "../../common/secret-crypto";
 
-const store = new Store();
+let storeInstance: Store | null = null;
+const getStore = (): Store => {
+  if (!storeInstance) storeInstance = new Store();
+  return storeInstance;
+};
 const activeMountKey = (targetId: string) => `app.runtime.mounts.${targetId}`;
 
-const configDir = nodePath.join(nodePath.dirname(store.path), "bucketview");
+let cachedConfigDir: string | null = null;
+const getConfigDir = (): string => {
+  if (!cachedConfigDir) {
+    cachedConfigDir = nodePath.join(nodePath.dirname(getStore().path), "bucketview");
+  }
+  return cachedConfigDir;
+};
 
-/** Remove rclone conf that contains plaintext secrets after process has started. */
+interface RcAuthSession {
+  readonly user: string;
+  readonly pass: string;
+  readonly pid: number;
+  readonly rcPort: number;
+}
+
+const rcSessions = new Map<string, RcAuthSession>();
+
+/** Remove legacy conf if present from prior releases. */
 const scrubMountConfigSecrets = (mountConfigFile: string) => {
   try {
     if (nodeFs.existsSync(mountConfigFile)) {
@@ -31,11 +50,11 @@ function targetRuntimeStem(targetId: string): string {
 }
 
 function runtimeFilePath(targetId: string, suffix: string): string {
-  return nodePath.join(configDir, `${targetRuntimeStem(targetId)}.${suffix}`);
+  return nodePath.join(getConfigDir(), `${targetRuntimeStem(targetId)}.${suffix}`);
 }
 
 function legacyRuntimeFilePath(targetId: string, suffix: string): string {
-  return nodePath.join(configDir, `${targetId}.${suffix}`);
+  return nodePath.join(getConfigDir(), `${targetId}.${suffix}`);
 }
 
 function resolveRuntimeFile(targetId: string, suffix: string): string {
@@ -73,51 +92,65 @@ interface RcResponse {
   body: string;
 }
 
-/** HTTP POST 到 rclone RC endpoint，返回响应供上层验证 */
-function rcPost(rcPort: number, operation: string, params: Record<string, string>): Promise<RcResponse> {
+/** HTTP POST 到带认证的 rclone loopback RC endpoint，返回响应供严格 JSON 校验 */
+function rcPost(
+  rcPort: number,
+  operation: string,
+  params: Record<string, string>,
+  auth?: { user: string; pass: string },
+): Promise<RcResponse> {
   return new Promise((resolve) => {
     const body = JSON.stringify(params);
-    console.log(`[RC] POST /${operation} → localhost:${rcPort} params=${body}`);
+    const headers: Record<string, string | number> = {
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(body),
+    };
+    if (auth) {
+      headers.Authorization = 'Basic ' + Buffer.from(`${auth.user}:${auth.pass}`, 'utf8').toString('base64');
+    }
     const req = nodeHttp.request({
-      hostname: 'localhost',
+      hostname: '127.0.0.1',
       port: rcPort,
       path: `/${operation}`,
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
+      headers,
       timeout: 3000,
     }, (res) => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
-        console.log(`[RC] /${operation} response ${res.statusCode}: ${data.substring(0, 200)}`);
         resolve({ status: res.statusCode || 0, body: data });
       });
     });
     req.on('error', (err) => {
-      console.error(`[RC] /${operation} error: ${err.message}`);
       resolve({ status: 0, body: err.message });
     });
     req.on('timeout', () => {
-      console.error(`[RC] /${operation} timeout (3s)`);
-      req.destroy(); resolve({ status: 0, body: 'timeout' });
+      req.destroy();
+      resolve({ status: 0, body: 'timeout' });
     });
     req.write(body);
     req.end();
   });
 }
 
-/** 检查 RC 响应是否包含 "file does not exist" 等错误 */
+/** 严格解析 RC JSON 响应：仅 HTTP 200 且合法 JSON 对象且无 error 时返回 false。 */
 function rcResponseHasError(resp: RcResponse): boolean {
   if (resp.status !== 200) return true;
   try {
     const json = JSON.parse(resp.body);
-    const result = json.result || json.error;
-    if (!result) return false;
-    for (const val of Object.values(result as Record<string, string>)) {
-      if (typeof val === 'string' && val.includes('file does not exist')) return true;
+    if (!json || typeof json !== 'object' || Array.isArray(json)) return true;
+    if (json.error) return true;
+    const result = json.result;
+    if (result && typeof result === 'object') {
+      for (const val of Object.values(result as Record<string, unknown>)) {
+        if (typeof val === 'string' && /file does not exist|error|failed/i.test(val)) return true;
+      }
     }
-  } catch {}
-  return false;
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 /** 从 vfs/forget 响应中解析 forgotten 列表 */
@@ -215,12 +248,7 @@ async function notifyExplorerRefreshAndCleanup(
         console.warn(`[VFS] Phase 2: file "${fileName}" reappeared in VFS after Explorer access! Clearing.`);
       }
     }
-    // 再次删除磁盘缓存
-    if (cacheDir && deletedFiles.length > 0) {
-      Fuse.deleteVfsDiskCache(connectionId, bucket, pathPrefix, deletedFiles, cacheDir);
-    }
-    // 再次失效目录 + 刷新
-    console.log(`[VFS] Phase 2 cleanup: vfs/forget+refresh dir="${vfsDir || '(root)'}"`);
+    // 再次失效目录 + 刷新（已退役直接删除内部 vfs/vfsMeta 磁盘缓存文件）
     await Fuse.vfsForgetDirRC(targetId, vfsDir);
     await Fuse.vfsRefreshRC(targetId, vfsDir);
 
@@ -270,10 +298,16 @@ function getProcessExeName(pid: number): string {
   return '';
 }
 
-function isManagedRcloneProcess(pid: number, rcPort: number | null): boolean {
+function isManagedRcloneProcess(pid: number, rcPort: number | null, targetId?: string): boolean {
+  if (!pid || !rcPort) return false;
+  if (targetId) {
+    const session = rcSessions.get(targetId);
+    if (!session || session.pid !== pid || session.rcPort !== rcPort) return false;
+  } else if (rcSessions.size === 0) {
+    return false;
+  }
   const exe = getProcessExeName(pid).toLowerCase();
-  if (exe && (exe.endsWith('rclone.exe') || exe.includes('rclone'))) return true;
-  return false;
+  return Boolean(exe && (exe.endsWith('rclone.exe') || exe.endsWith('/rclone') || exe.includes('rclone')));
 }
 
 function isProcessAlive(pid: number): boolean {
@@ -287,7 +321,7 @@ function isProcessAlive(pid: number): boolean {
 
 function hasLiveUnverifiedProcess(targetId: string): boolean {
   const pid = readPid(targetId);
-  return !!pid && isProcessAlive(pid) && !isManagedRcloneProcess(pid, readRcPort(targetId));
+  return !!pid && isProcessAlive(pid) && !isManagedRcloneProcess(pid, readRcPort(targetId), targetId);
 }
 
 function normalizedMountPath(mountPoint: string): string {
@@ -306,85 +340,49 @@ function isMountPointAccessible(mountPoint: string): boolean {
   }
 }
 
-/** 强制清理 Windows 映射盘符并通知资源管理器立即删除图标 */
-function removeWindowsDriveMapping(mountPoint: string): void {
-  if (!Platform.windows() || !mountPoint) return;
-  const drive = mountPoint.trim().slice(0, 2).toUpperCase(); // e.g. "Z:"
-  if (!/^[A-Z]:$/.test(drive)) return;
-
-  // 1. WNetCancelConnection2W (直接通过 Win32 网络重定向器内核注销盘符，即使有句柄也强行断开)
-  try {
-    const koffi = require('koffi');
-    const mpr = koffi.load('mpr.dll');
-    const WNetCancelConnection2W = mpr.func('__stdcall', 'WNetCancelConnection2W', 'uint32', ['str16', 'uint32', 'bool']);
-    WNetCancelConnection2W(drive, 1 /* CONNECT_UPDATE_PROFILE */, true /* force */);
-  } catch {}
-
-  // 2. DefineDosDeviceW(DDD_REMOVE_DEFINITION) 清除任何符号链接/虚拟设备驱动器映射
-  try {
-    const koffi = require('koffi');
-    const kernel32 = koffi.load('kernel32.dll');
-    const DefineDosDeviceW = kernel32.func('__stdcall', 'DefineDosDeviceW', 'bool', ['uint32', 'str16', 'str16']);
-    DefineDosDeviceW(0x00000002 /* DDD_REMOVE_DEFINITION */, drive, null);
-    DefineDosDeviceW(0x00000004 /* DDD_EXACT_MATCH_ON_REMOVE */ | 0x00000002, drive, null);
-  } catch {}
-
-  // 3. net use /delete /y (清理当前登录会话中的网络连接映射)
-  try {
-    nodeProcess.execSync(`net use ${drive} /delete /y`, { windowsHide: true, timeout: 3000, stdio: 'ignore' });
-  } catch {}
-
-  // 4. SHChangeNotify(SHCNE_DRIVEREMOVED) 通知 Windows Explorer 立即抹除此盘符图标
-  try {
-    if (loadShChangeNotify() && shChangeNotifyFunc) {
-      const SHCNE_DRIVEREMOVED = 0x00000080;
-      const SHCNF_PATHW_FLUSHNOWAIT = 0x1005;
-      shChangeNotifyFunc(SHCNE_DRIVEREMOVED, SHCNF_PATHW_FLUSHNOWAIT, `${drive}\\`, null);
-    }
-  } catch {}
-}
-
-/** 从 pid 文件读取并终止属于当前 target 的 rclone 进程。 */
-function killStaleProcess(mountTargetId: string): void {
+/** 仅终止经受保护 RC 会话归属核验的 rclone 进程；归属不明时拒绝强杀。 */
+async function stopVerifiedProcess(mountTargetId: string): Promise<boolean> {
   const mountConfigPidFile = resolveRuntimeFile(mountTargetId, 'pid');
   const pid = readPid(mountTargetId);
   const rcPort = readRcPort(mountTargetId);
-  if (pid && isProcessAlive(pid)) {
-    if (isManagedRcloneProcess(pid, rcPort) || !Platform.windows()) {
-      try {
-        if (Platform.windows()) {
-          try { process.kill(pid, 'SIGKILL'); } catch {}
-          nodeProcess.execFileSync('taskkill', ['/pid', String(pid), '/f', '/t'], { windowsHide: true, timeout: 3000, stdio: 'ignore' });
-        } else {
-          process.kill(pid, 'SIGKILL');
-        }
-      } catch { /* 进程可能已退出 */ }
-      try { nodeFs.unlinkSync(mountConfigPidFile); } catch {}
-    } else {
-      console.warn(`[MOUNT] skip killing unverified pid ${pid} for target ${mountTargetId}`);
-      return;
-    }
-  } else {
+  const session = rcSessions.get(mountTargetId);
+  if (!pid || !isProcessAlive(pid)) {
     try { nodeFs.unlinkSync(mountConfigPidFile); } catch {}
+    rcSessions.delete(mountTargetId);
+    return true;
   }
-}
-
-/** 通过 rc 端口优雅退出 rclone 进程 */
-async function quitViaRc(mountTargetId: string): Promise<void> {
+  if (!session || !rcPort || session.pid !== pid || session.rcPort !== rcPort || !isManagedRcloneProcess(pid, rcPort, mountTargetId)) {
+    console.warn(`[MOUNT] refuse killing unverified pid ${pid} for target ${mountTargetId}`);
+    return false;
+  }
+  const pidCheck = await rcPost(rcPort, 'core/pid', {}, { user: session.user, pass: session.pass });
+  if (rcResponseHasError(pidCheck)) {
+    console.warn(`[MOUNT] refuse killing pid ${pid}: RC identity verification failed`);
+    return false;
+  }
   try {
-    const rcPort = readRcPort(mountTargetId);
-    if (rcPort) {
-      // 优先通过内置 HTTP POST 直接发送 rclone /core/quit
-      await rcPost(rcPort, 'core/quit', {});
-      await sleep(500);
+    const parsed = JSON.parse(pidCheck.body) as { pid?: number };
+    if (parsed.pid !== pid) {
+      console.warn(`[MOUNT] refuse killing pid ${pid}: RC reported mismatched pid ${parsed.pid}`);
+      return false;
     }
-  } catch {}
-}
-
-/** Windows: 清理幽灵盘符（盘符存在但不可访问） */
-async function cleanupGhostDrive(mountPoint: string): Promise<void> {
-  if (!Platform.windows() || !mountPoint) return;
-  removeWindowsDriveMapping(mountPoint);
+  } catch {
+    return false;
+  }
+  await rcPost(rcPort, 'core/quit', {}, { user: session.user, pass: session.pass });
+  await sleep(400);
+  if (isProcessAlive(pid)) {
+    try {
+      if (Platform.windows()) {
+        nodeProcess.execFileSync('taskkill', ['/pid', String(pid), '/f', '/t'], { windowsHide: true, timeout: 3000, stdio: 'ignore' });
+      } else {
+        process.kill(pid, 'SIGTERM');
+      }
+    } catch {}
+  }
+  try { nodeFs.unlinkSync(mountConfigPidFile); } catch {}
+  rcSessions.delete(mountTargetId);
+  return true;
 }
 
 export class Fuse {
@@ -412,15 +410,17 @@ export class Fuse {
 
   private static async rcAlive(targetId: string): Promise<boolean> {
     const rcPort = readRcPort(targetId);
-    if (!rcPort) return false;
-    const resp = await rcPost(rcPort, 'core/version', {});
-    return resp.status === 200;
+    const session = rcSessions.get(targetId);
+    if (!rcPort || !session || session.rcPort !== rcPort) return false;
+    const resp = await rcPost(rcPort, 'core/version', {}, { user: session.user, pass: session.pass });
+    return !rcResponseHasError(resp);
   }
 
   private static async isManagedMount(target: MountTarget): Promise<boolean> {
     const rcPort = readRcPort(target.id);
     const pid = readPid(target.id);
     if (!rcPort || !pid || !isProcessAlive(pid)) return false;
+    if (!isManagedRcloneProcess(pid, rcPort, target.id)) return false;
     if (!await Fuse.checkMount(target.mountPoint, 1)) return false;
     return Fuse.rcAlive(target.id);
   }
@@ -469,34 +469,28 @@ export class Fuse {
   }
 
   public static async driveList(): Promise<string[]> {
-    const drives = await getDriveList();
-    return drives.map((drive) => drive.mountpoint);
+    const snapshot = await getDriveSnapshot();
+    if (snapshot.status !== 'complete') {
+      throw new Error(snapshot.errorCode || 'DRIVE_DISCOVERY_UNAVAILABLE');
+    }
+    return snapshot.drives.map((drive) => drive.mountpoint);
   }
 
-  /** 挂载前清理：终止残留进程 + 清理幽灵盘符 */
-  private static async cleanupBeforeMount(mountTarget: MountTarget): Promise<void> {
-    // 1. 通过 rc 优雅退出旧进程
-    await quitViaRc(mountTarget.id);
-    // 2. 强制终止残留 pid
-    killStaleProcess(mountTarget.id);
-    // 3. 清理 rc 文件
-    try { nodeFs.unlinkSync(resolveRuntimeFile(mountTarget.id, 'rc')); } catch {}
-    // 4. 清理目标盘符的幽灵盘符
-    await cleanupGhostDrive(mountTarget.mountPoint || '');
-    // 5. 等待清理生效
-    await sleep(500);
+  public static async getDriveSnapshot() {
+    return getDriveSnapshot();
   }
 
-  public static async preMountCleanup(mountTarget: MountTarget): Promise<void> {
-    await Fuse.withTargetLock(mountTarget.id, () => Fuse.cleanupBeforeMount(mountTarget));
+  public static async preMountCleanup(_mountTarget: MountTarget): Promise<void> {
+    // 退役无归属强制清盘与未知进程强杀（WP-19-C / AT-072）。
+    throw new Error('RETIRED_UNSAFE_OPERATION');
   }
 
   public static async syncAutoMount(connection: Connection, mountTarget: MountTarget): Promise<void> {
     const key = `app.openAtLogin.targets.${mountTarget.id}`;
     if (mountTarget.autoMount === true) {
-      store.set(key, { connection: encryptConnectionSecrets(decryptConnectionSecrets(connection)), mountTarget });
+      getStore().set(key, { connection: encryptConnectionSecrets(decryptConnectionSecrets(connection)), mountTarget });
     } else {
-      store.delete(key);
+      getStore().delete(key);
     }
   }
 
@@ -507,7 +501,7 @@ export class Fuse {
   private static async mountInternal(connection: Connection, mountTarget: MountTarget, fuseBin: string): Promise<FuseMountResponse> {
     if (await Fuse.isManagedMount(mountTarget)) {
       const resolvedConnection = decryptConnectionSecrets(connection);
-      store.set(activeMountKey(mountTarget.id), {
+      getStore().set(activeMountKey(mountTarget.id), {
         connection: encryptConnectionSecrets(resolvedConnection),
         mountTarget,
       });
@@ -515,15 +509,12 @@ export class Fuse {
       return { success: true };
     }
     if (hasLiveUnverifiedProcess(mountTarget.id)) {
-      const desc = '挂载进程仍在运行，但无法确认其归属，请先人工检查';
+      const desc = '挂载进程仍在运行，但无法确认其归属，已拒绝强杀并需人工检查';
       Fuse.setRuntimeStatus(mountTarget.id, 'error', desc);
       return { success: false, desc };
     }
 
     Fuse.setRuntimeStatus(mountTarget.id, 'mounting');
-
-    // 挂载前清理残留状态
-    await Fuse.cleanupBeforeMount(mountTarget);
 
     const resolvedConnection = decryptConnectionSecrets(connection);
     const mountConfigFile = runtimeFilePath(mountTarget.id, 'conf');
@@ -531,15 +522,14 @@ export class Fuse {
     const mountConfigPidFile = runtimeFilePath(mountTarget.id, 'pid');
     const mountConfigRcFile = runtimeFilePath(mountTarget.id, 'rc');
 
-    // rclone 远程路径: BucketView_{connectionId}:{bucket}/{pathPrefix}
+    // rclone 远程路径使用受保护临时环境变量注入的 BVMOUNT 别名，禁止在磁盘写明文秘密 conf。
     const remotePath = mountTarget.pathPrefix
-      ? `BucketView_${resolvedConnection.id}:${mountTarget.bucket}/${mountTarget.pathPrefix}`
-      : `BucketView_${resolvedConnection.id}:${mountTarget.bucket}`;
+      ? `BVMOUNT:${mountTarget.bucket}/${mountTarget.pathPrefix}`
+      : `BVMOUNT:${mountTarget.bucket}`;
 
     try {
-      nodeFs.mkdirSync(configDir, { recursive: true });
-      nodeFs.mkdirSync(nodePath.dirname(mountConfigFile), { recursive: true });
-      nodeFs.writeFileSync(mountConfigFile, Fuse.getMountConfig(resolvedConnection), { mode: 0o600 });
+      nodeFs.mkdirSync(getConfigDir(), { recursive: true });
+      scrubMountConfigSecrets(mountConfigFile);
       try { nodeFs.unlinkSync(mountConfigLogFile); } catch {}
 
       if (fuseBin.length == 0) {
@@ -577,19 +567,29 @@ export class Fuse {
         nodeFs.mkdirSync(mountTarget.mountPoint, { recursive: true });
       }
 
-      // 检查盘符是否已被占用
+      // 检查盘符是否已被占用（快照不可用时必须显式拒绝，禁止推测空闲）
       const drives = await Fuse.driveList();
       if (Platform.windows() && drives.includes(mountTarget.mountPoint)) {
-        try { nodeFs.accessSync(mountTarget.mountPoint); }
-        catch {
-          scrubMountConfigSecrets(mountConfigFile);
-          return { success: false, desc: `盘符 ${mountTarget.mountPoint} 存在幽灵盘符残留，请先重启或手动清理` };
-        }
         scrubMountConfigSecrets(mountConfigFile);
-        return { success: false, desc: `盘符 ${mountTarget.mountPoint} 已被占用` };
+        return { success: false, desc: `盘符 ${mountTarget.mountPoint} 已被占用或存在系统映射冲突，拒绝强制清盘` };
       }
 
       const rcPort = await allocateRcPort();
+      const rcUser = 'bvmount';
+      const rcPass = nodeCrypto.randomBytes(24).toString('base64url');
+      const endpointUrl = resolvedConnection.endpoint.includes('://')
+        ? resolvedConnection.endpoint
+        : `${resolvedConnection.useSSL ? 'https' : 'http'}://${resolvedConnection.endpoint}`;
+      const mountEnv: NodeJS.ProcessEnv = {
+        ...process.env,
+        RCLONE_CONFIG_BVMOUNT_TYPE: 's3',
+        RCLONE_CONFIG_BVMOUNT_PROVIDER: 'Minio',
+        RCLONE_CONFIG_BVMOUNT_ACCESS_KEY_ID: resolvedConnection.accessKeyId,
+        RCLONE_CONFIG_BVMOUNT_SECRET_ACCESS_KEY: resolvedConnection.accessKeySecret,
+        RCLONE_CONFIG_BVMOUNT_ENDPOINT: endpointUrl,
+        RCLONE_CONFIG_BVMOUNT_REGION: resolvedConnection.region || 'us-east-1',
+        RCLONE_CONFIG_BVMOUNT_FORCE_PATH_STYLE: 'true',
+      };
       const resp = await new Promise<FuseMountResponse>((resolve, reject) => {
         // volname: connection/bucket[/pathPrefix]，bucket 过长截断
         const truncateBucket = (name: string, maxLen: number = 16): string =>
@@ -597,23 +597,27 @@ export class Fuse {
         const volnameParts = [resolvedConnection.id, truncateBucket(mountTarget.bucket)];
         if (mountTarget.pathPrefix) volnameParts.push(mountTarget.pathPrefix);
         const volname = volnameParts.join(' - ').replace(/[\\/:*?"<>|]/g, '_');
-        const args = ["mount", remotePath, mountTarget.mountPoint,
+        const mountSubCmd = process.platform === 'darwin' ? 'nfsmount' : 'mount';
+        const args = [mountSubCmd, remotePath, mountTarget.mountPoint,
           "--log-file", mountConfigLogFile, "--log-level", "DEBUG",
-          "--config", mountConfigFile, "--s3-chunk-size", "128M",
+          "--config", nodeOs.devNull, "--s3-chunk-size", "128M",
           "--contimeout", "3s", "--timeout", "30s",
           "--low-level-retries", "3", "--s3-upload-concurrency", "10", "--s3-list-version", "2",
           "--volname", volname, "--dir-cache-time", "10m",
-          "--rc", "--rc-no-auth", `--rc-addr=localhost:${rcPort}`];
+          "--rc", `--rc-user=${rcUser}`, `--rc-pass=${rcPass}`, `--rc-addr=127.0.0.1:${rcPort}`];
         if (Platform.windows()) args.push("--network-mode");
-        if (!Platform.windows()) {
+        if (!Platform.windows() && process.platform !== 'darwin') {
           args.push("--allow-other")
         }
         if (mountTarget.cacheDirectory && mountTarget.cacheDirectory.trim().length > 0) {
           args.push("--cache-dir", mountTarget.cacheDirectory, "--vfs-cache-mode", "full", "--vfs-cache-max-age", "5m");
+        } else if (process.platform === 'darwin') {
+          args.push("--vfs-cache-mode", "writes", "--vfs-cache-max-age", "5m");
         }
         const subprocess = nodeProcess.spawn(fuseBin, args, {
           detached: true,
           windowsHide: true,
+          env: mountEnv,
         });
         subprocess.once("error", (err) => {
           reject(new Error(err.message));
@@ -621,17 +625,17 @@ export class Fuse {
         subprocess.once("spawn", () => {
           if (subprocess.pid) {
             nodeFs.writeFileSync(mountConfigPidFile, subprocess.pid.toString());
-            // rclone has read conf into memory; drop plaintext secret file ASAP.
-            setTimeout(() => scrubMountConfigSecrets(mountConfigFile), 1500);
+            rcSessions.set(mountTarget.id, { user: rcUser, pass: rcPass, pid: subprocess.pid, rcPort });
           }
           nodeFs.writeFileSync(mountConfigRcFile, rcPort.toString());
           resolve({ success: true });
         })
         subprocess.once('exit', (code, signal) => {
           const current = Fuse.runtimeStatus.get(mountTarget.id);
+          rcSessions.delete(mountTarget.id);
           if (current?.status === 'mounted' || current?.status === 'mounting') {
             Fuse.setRuntimeStatus(mountTarget.id, 'error', `rclone 已退出（code=${code ?? 'null'}, signal=${signal ?? 'null'}）`);
-            store.delete(activeMountKey(mountTarget.id));
+            getStore().delete(activeMountKey(mountTarget.id));
             for (const suffix of ['pid', 'rc']) { try { nodeFs.unlinkSync(runtimeFilePath(mountTarget.id, suffix)); } catch {} }
           }
         });
@@ -647,46 +651,39 @@ export class Fuse {
         await sleep(1000);
       }
       if (!mountState) {
-        // 读取 rclone 日志获取详细错误信息
         let logDetail = '';
         try {
           if (nodeFs.existsSync(mountConfigLogFile)) {
             const logContent = nodeFs.readFileSync(mountConfigLogFile, 'utf8');
-            // 提取 ERROR 和最后几行关键日志
             const errorLines = logContent.split('\n').filter(l => l.includes('ERROR') || l.includes('error'));
             const lastLines = logContent.split('\n').filter(l => l.trim().length > 0).slice(-5);
             logDetail = [...errorLines.slice(-3), ...lastLines].join('\n');
           }
         } catch {}
-        // 清理残留进程和文件
-        killStaleProcess(mountTarget.id);
-        await cleanupGhostDrive(mountTarget.mountPoint || '');
+        await stopVerifiedProcess(mountTarget.id);
         try { nodeFs.unlinkSync(mountConfigLogFile); } catch {}
         try { nodeFs.unlinkSync(mountConfigRcFile); } catch {}
-        scrubMountConfigSecrets(mountConfigFile);
         const desc = logDetail || "挂载异常：挂载点或 rclone 控制端点不可用";
         Fuse.setRuntimeStatus(mountTarget.id, 'error', desc);
         return { success: false, desc };
       }
 
-      store.set('app.openAtLogin.fuseBin', fuseBin);
-      store.set(activeMountKey(mountTarget.id), {
+      getStore().set('app.openAtLogin.fuseBin', fuseBin);
+      getStore().set(activeMountKey(mountTarget.id), {
         connection: encryptConnectionSecrets(resolvedConnection),
         mountTarget,
       });
       const autoKey = `app.openAtLogin.targets.${mountTarget.id}`;
-      if (mountTarget.autoMount === true || (mountTarget.autoMount === undefined && store.has(autoKey))) {
-        store.set(autoKey, { connection: encryptConnectionSecrets(resolvedConnection), mountTarget });
-      } else if (mountTarget.autoMount === false && store.has(autoKey)) {
-        store.delete(autoKey);
+      if (mountTarget.autoMount === true || (mountTarget.autoMount === undefined && getStore().has(autoKey))) {
+        getStore().set(autoKey, { connection: encryptConnectionSecrets(resolvedConnection), mountTarget });
+      } else if (mountTarget.autoMount === false && getStore().has(autoKey)) {
+        getStore().delete(autoKey);
       }
       Fuse.setRuntimeStatus(mountTarget.id, 'mounted');
       return resp;
 
     } catch (error) {
-      // 异常后清理残留
-      killStaleProcess(mountTarget.id);
-      await cleanupGhostDrive(mountTarget.mountPoint || '');
+      await stopVerifiedProcess(mountTarget.id);
       scrubMountConfigSecrets(mountConfigFile);
       const desc = error?.message || String(error);
       Fuse.setRuntimeStatus(mountTarget.id, 'error', desc);
@@ -701,29 +698,20 @@ export class Fuse {
   private static async umountInternal(connection: Connection, mountTarget: MountTarget, options: { forgetAutoMount?: boolean } = {}): Promise<FuseUmountResponse> {
     Fuse.setRuntimeStatus(mountTarget.id, 'unmounting');
     try {
-      // 1. 如果配置了 Windows 挂载盘符，调用 rclone rc 的 mount/unmount 接口显式释放 WinFsp 驱动句柄
       const rcPort = readRcPort(mountTarget.id);
-      if (rcPort && mountTarget.mountPoint) {
+      const session = rcSessions.get(mountTarget.id);
+      if (rcPort && session && mountTarget.mountPoint) {
         try {
-          await rcPost(rcPort, 'mount/unmount', { mountPoint: mountTarget.mountPoint });
+          await rcPost(rcPort, 'mount/unmount', { mountPoint: mountTarget.mountPoint }, { user: session.user, pass: session.pass });
           await sleep(300);
         } catch {}
       }
 
-      // 2. 通过 RC 端口发送 core/quit 让 rclone 退出
-      await quitViaRc(mountTarget.id);
-      await sleep(500);
-
-      // 3. 检查残留进程并强制清理
-      let pid = readPid(mountTarget.id);
-      if (pid && isProcessAlive(pid)) {
-        killStaleProcess(mountTarget.id);
-        await sleep(500);
-      }
-
-      // 4. 强制从 Windows 内核中注销网络盘符，并通知资源管理器立即删除盘符图标
-      if (Platform.windows() && mountTarget.mountPoint) {
-        removeWindowsDriveMapping(mountTarget.mountPoint);
+      const stopped = await stopVerifiedProcess(mountTarget.id);
+      if (!stopped) {
+        const desc = '挂载进程归属未验证，已停止无归属强杀与强制清盘，请手动检查';
+        Fuse.setRuntimeStatus(mountTarget.id, 'error', desc);
+        return { success: false, desc };
       }
 
       for (const suffix of ['pid', 'rc', 'conf', 'log']) {
@@ -731,59 +719,53 @@ export class Fuse {
         try { nodeFs.unlinkSync(legacyRuntimeFilePath(mountTarget.id, suffix)); } catch {}
       }
       if (options.forgetAutoMount) {
-        store.delete(`app.openAtLogin.targets.${mountTarget.id}`);
+        getStore().delete(`app.openAtLogin.targets.${mountTarget.id}`);
       }
-      store.delete(activeMountKey(mountTarget.id));
+      getStore().delete(activeMountKey(mountTarget.id));
       Fuse.setRuntimeStatus(mountTarget.id, 'unmounted');
       return { success: true };
     } catch (error: any) {
-      if (Platform.windows() && mountTarget.mountPoint) {
-        removeWindowsDriveMapping(mountTarget.mountPoint);
-      }
       const desc = error?.message || String(error);
       Fuse.setRuntimeStatus(mountTarget.id, 'error', desc);
       return { success: false, desc };
     }
   }
 
-  /** 刷新指定目录的 VFS 缓存（立即从远程读取更新）
-   *  根目录时省略 dir 参数（rclone 对 dir="" 或 dir="/" 会报 "file does not exist"）
-   *  子目录路径去掉前导 "/" */
+  /** 刷新指定目录的 VFS 缓存（通过已验证 RC 会话） */
   public static async vfsRefreshRC(targetId: string, dir: string): Promise<RcResponse> {
     const rcPort = readRcPort(targetId);
-    if (!rcPort) { console.log(`[VFS] vfsRefresh skip: no rc port for ${targetId}`); return { status: 0, body: 'no rc port' }; }
+    const session = rcSessions.get(targetId);
+    if (!rcPort || !session) return { status: 0, body: 'no verified rc session' };
     const isRoot = !dir || dir === '/';
     const cleanDir = dir.startsWith('/') ? dir.slice(1) : dir;
-    console.log(`[VFS] vfsRefresh target=${targetId} dir="${isRoot ? '(root)' : cleanDir}"`);
     const params: Record<string, string> = { recursive: 'true' };
     if (!isRoot) params.dir = cleanDir;
-    return rcPost(rcPort, 'vfs/refresh', params);
+    return rcPost(rcPort, 'vfs/refresh', params, { user: session.user, pass: session.pass });
   }
 
-  /** 清除指定文件的 VFS 缓存（下次访问时自动拉取） */
+  /** 清除指定文件的 VFS 缓存（通过已验证 RC 会话） */
   public static async vfsForgetRC(targetId: string, file: string): Promise<RcResponse> {
     const rcPort = readRcPort(targetId);
-    if (!rcPort) { console.log(`[VFS] vfsForget skip: no rc port for ${targetId}`); return { status: 0, body: 'no rc port' }; }
-    console.log(`[VFS] vfsForget target=${targetId} file="${file}"`);
-    return rcPost(rcPort, 'vfs/forget', { file });
+    const session = rcSessions.get(targetId);
+    if (!rcPort || !session) return { status: 0, body: 'no verified rc session' };
+    return rcPost(rcPort, 'vfs/forget', { file }, { user: session.user, pass: session.pass });
   }
 
-  /** 清除指定目录的 VFS 缓存（下次访问时从远程重新拉取）
-   *  根目录时省略 dir 参数（同 vfsRefresh） */
+  /** 清除指定目录的 VFS 缓存（通过已验证 RC 会话） */
   public static async vfsForgetDirRC(targetId: string, dir: string): Promise<RcResponse> {
     const rcPort = readRcPort(targetId);
-    if (!rcPort) { console.log(`[VFS] vfsForgetDir skip: no rc port for ${targetId}`); return { status: 0, body: 'no rc port' }; }
+    const session = rcSessions.get(targetId);
+    if (!rcPort || !session) return { status: 0, body: 'no verified rc session' };
     const isRoot = !dir || dir === '/';
     const cleanDir = dir.startsWith('/') ? dir.slice(1) : dir;
-    console.log(`[VFS] vfsForgetDir target=${targetId} dir="${isRoot ? '(root)' : cleanDir}"`);
     const params: Record<string, string> = {};
     if (!isRoot) params.dir = cleanDir;
-    return rcPost(rcPort, 'vfs/forget', params);
+    return rcPost(rcPort, 'vfs/forget', params, { user: session.user, pass: session.pass });
   }
 
   /** 获取存储的挂载目标信息 */
   private static getStoredTarget(targetId: string): { connection: Connection; mountTarget: MountTarget } | null {
-    const stored = store.get(`app.openAtLogin.targets.${targetId}`) as { connection: Connection; mountTarget: MountTarget } | undefined;
+    const stored = getStore().get(`app.openAtLogin.targets.${targetId}`) as { connection: Connection; mountTarget: MountTarget } | undefined;
     if (!stored) return null;
     return { ...stored, connection: decryptConnectionSecrets(stored.connection) };
   }
@@ -807,105 +789,56 @@ export class Fuse {
     return appDir === mountPathPrefix || appDir.startsWith(mountPathPrefix + '/');
   }
 
-  /** 删除磁盘上的 VFS 文件缓存（vfs/ + vfsMeta/）
- *  vfs/forget 只清除内存引用，磁盘缓存文件仍存在。
- *  当 Explorer 重新访问时，_checkObject 可能将磁盘缓存"复活"，
- *  导致已删除的文件在本地文件夹中"先消失后出现"。
- *  直接删除磁盘缓存可防止此问题。
- *
- *  磁盘路径: {cacheDir}/vfs/{remoteName}/{remoteRoot}/{vfsPath}
- *            {cacheDir}/vfsMeta/{remoteName}/{remoteRoot}/{vfsPath}
- *  例: cacheDir/vfs/BucketView_aigc/aigc-assets/TRAE_SOLO_CN-Setup-x64.exe
- *      cacheDir/vfsMeta/BucketView_aigc/aigc-assets/TRAE_SOLO_CN-Setup-x64.exe */
+  /** 已退役绕过引擎直删 VFS 内部缓存文件（WP-19-D / AT-073），禁止执行破坏性清理。 */
   public static deleteVfsDiskCache(
-    connectionId: string, bucket: string, pathPrefix: string,
-    vfsPaths: string[], cacheDir: string,
+    _connectionId: string,
+    _bucket: string,
+    _pathPrefix: string,
+    _vfsPaths: string[],
+    _cacheDir: string,
   ): void {
-    if (!cacheDir || vfsPaths.length === 0) return;
-    const remoteRoot = pathPrefix ? `${bucket}/${pathPrefix}` : bucket;
-    const remoteName = `BucketView_${connectionId}`;
-    for (const vfsPath of vfsPaths) {
-      if (!vfsPath) continue;
-      for (const subDir of ['vfs', 'vfsMeta']) {
-        const diskPath = nodePath.join(cacheDir, subDir, remoteName, remoteRoot, vfsPath);
-        try {
-          if (nodeFs.existsSync(diskPath)) {
-            nodeFs.unlinkSync(diskPath);
-            console.log(`[VFS] deleted disk cache: ${diskPath}`);
-          }
-        } catch (err: any) {
-          console.warn(`[VFS] failed to delete disk cache ${diskPath}: ${err.message}`);
-        }
-      }
-    }
+    throw new Error('RETIRED_UNSAFE_OPERATION');
   }
 
-  /** 带验证的 VFS 缓存刷新：文件级精准失效 + 目录级列表刷新 + RC 响应验证 + 重试
-   *  验证策略：
-   *  - 删除文件：vfs/forget + 磁盘缓存删除 + vfs/refresh RC 调用成功即视为验证通过
-   *    （forgotten=[X] 表示"文件已被成功忘记"，不是"文件仍存在"）
-   *  - 新增文件：refresh 后再次 vfs/forget file=X，若 forgotten=[X] → VFS 已含该文件 */
+  /** 带验证的 VFS 缓存刷新：仅通过受保护 RC 接口请求刷新并严格解析 JSON 响应（不再删内部磁盘缓存）。 */
   public static async vfsRefreshVerified(
     targetId: string,
     dir: string,
     forgetFiles: string[] = [],
-    expectDeleted: string[] = [],
+    _expectDeleted: string[] = [],
     expectAdded: string[] = [],
     maxRetries: number = 2,
   ): Promise<VfsRefreshVerifiedResult> {
     const stored = Fuse.getStoredTarget(targetId);
     if (!stored) {
-      console.log(`[VFS] vfsRefreshVerified skip: no stored target for ${targetId}`);
       return { verified: false, retries: 0 };
     }
     const mountPathPrefix = stored.mountTarget.pathPrefix || '';
     const rcPort = readRcPort(targetId);
-    if (!rcPort) {
-      console.log(`[VFS] vfsRefreshVerified skip: no rc port for ${targetId}`);
+    if (!rcPort || !rcSessions.has(targetId)) {
       return { verified: false, retries: 0 };
     }
 
-    // 转换路径
     const vfsDir = Fuse.appPathToVfsPath(dir, mountPathPrefix);
     const vfsForgetPaths = forgetFiles.map(f => Fuse.appPathToVfsPath(f, mountPathPrefix));
     const vfsAddedPaths = expectAdded.map(f => Fuse.appPathToVfsPath(f, mountPathPrefix));
     const needVerifyAdded = vfsAddedPaths.length > 0;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      // ── Step 1: 失效文件内容缓存（内存层） ──
       for (const vfsFile of vfsForgetPaths) {
         if (!vfsFile) continue;
-        console.log(`[VFS] verify attempt ${attempt + 1}: forget file="${vfsFile}"`);
         await Fuse.vfsForgetRC(targetId, vfsFile);
       }
 
-      // ── Step 1.5: 删除磁盘上的 VFS 文件缓存 ──
-      // vfs/forget 只清除内存引用，磁盘缓存文件仍存在
-      // 当 Explorer 重新访问时，_checkObject 可能将磁盘缓存"复活"
-      const cacheDir = stored.mountTarget.cacheDirectory || '';
-      if (cacheDir && vfsForgetPaths.length > 0) {
-        Fuse.deleteVfsDiskCache(
-          stored.connection.id, stored.mountTarget.bucket, mountPathPrefix,
-          vfsForgetPaths, cacheDir,
-        );
-      }
-
-      // ── Step 2: 失效目录缓存 + 刷新目录列表 ──
-      console.log(`[VFS] verify attempt ${attempt + 1}: forget+refresh dir="${vfsDir || '(root)'}"`);
       const forgetDirResp = await Fuse.vfsForgetDirRC(targetId, vfsDir);
       const refreshResp = await Fuse.vfsRefreshRC(targetId, vfsDir);
 
-      // RC 调用本身失败，等待后重试
       if (rcResponseHasError(forgetDirResp) || rcResponseHasError(refreshResp)) {
-        console.warn(`[VFS] verify attempt ${attempt + 1}: RC error, retrying after delay`);
         await sleep(800 * (attempt + 1));
         continue;
       }
 
-      // 删除文件：RC 调用成功即验证通过（forget 已清除缓存，refresh 已从远程读取最新列表）
-      // 新增文件无需验证时：也直接成功
       if (!needVerifyAdded) {
-        console.log(`[VFS] verify OK on attempt ${attempt + 1}: RC calls succeeded for dir="${vfsDir || '(root)'}"`);
         return { verified: true, retries: attempt };
       }
 
@@ -967,17 +900,5 @@ export class Fuse {
     connectionId: string, bucket: string, pathPrefix: string, cacheDir: string,
   ): Promise<void> {
     await notifyExplorerRefreshAndCleanup(dirPath, deletedFiles, targetId, vfsDir, connectionId, bucket, pathPrefix, cacheDir);
-  }
-
-  private static getMountConfig(connection: Connection): string {
-    return (`
-[BucketView_${connection.id}]
-type = s3
-provider = Minio
-access_key_id = ${connection.accessKeyId}
-secret_access_key = ${connection.accessKeySecret}
-endpoint = ${connection.useSSL ? 'https' : 'http'}://${connection.endpoint}
-region = ${connection.region}
-            `).trim()
   }
 }

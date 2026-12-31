@@ -7,6 +7,7 @@ import {
   DeleteObjectResponse,
   ProgressCallback,
   ListObjectsResponse,
+  ListObjectsOptions,
   CancelFunction,
   SignObjectResponse,
   HeadObjectResponse,
@@ -24,6 +25,8 @@ import http from 'node:http';
 import https from 'node:https';
 import { ipcRenderer } from 'electron';
 import { trafficMonitor } from './trafficMonitor';
+import { captureS3BrowseContext, resolveBrowseKey, stripBrowseKey } from '../../common/storage-workbench/s3-browse-context';
+import { performance } from 'node:perf_hooks';
 
 try {
   process.env.AWS_SDK_JS_SUPPRESS_MAINTENANCE_MODE_MESSAGE = '1';
@@ -31,7 +34,7 @@ try {
 
 const logger = new Logger("warn");
 
-function logS3(level: 'info' | 'warn' | 'error', message: string, meta?: any) {
+function logS3(level: 'debug' | 'info' | 'warn' | 'error', message: string, meta?: any) {
   try {
     ipcRenderer.send('app-log', { level, scope: 's3', message, meta });
   } catch {}
@@ -109,7 +112,7 @@ export class S3Storage implements Storage {
     this.bucket = connection.bucket || '';
     const rawPrefix = connection.pathPrefix || '';
     this.pathPrefix = rawPrefix.replace(/^\/+|\/+$/g, '');
-    this._virtualBuckets = [];
+
 
     const agents = getProxyAgent();
     const endpointUrl = `${connection.useSSL ? 'https' : 'http'}://${connection.endpoint}`;
@@ -607,78 +610,79 @@ export class S3Storage implements Storage {
     }
   }
 
-  /** 根目录虚拟层：bucket 为空时，根目录列出有权限的桶 */
-  private _virtualBuckets: string[] = [];
 
-  async listObjects(prefix: string, nextContinuationToken: string | null, options?: { abortSignal?: AbortSignal }): Promise<ListObjectsResponse> {
+
+  async listObjects(prefix: string, nextContinuationToken: string | null, options?: ListObjectsOptions): Promise<ListObjectsResponse> {
+    const requestId = crypto.randomUUID();
+    const startedAt = performance.now();
+    const connectionAlias = this.connection?.id
+      ? crypto.createHash('sha256').update(this.connection.id).digest('hex').slice(0, 12)
+      : 'unknown';
+    const locationAlias = crypto.createHash('sha256')
+      .update(`${options?.target?.bucket || this.bucket || ''}\u0000${prefix}`)
+      .digest('hex').slice(0, 12);
+    logS3('debug', 'browse.request.started', {
+      requestId, connectionAlias, locationAlias,
+      pageSize: options?.pageSize ?? (options?.target ? 200 : 1000),
+      explicitTarget: !!options?.target,
+    });
     try {
-      // ── 虚拟桶目录层：connection 未指定 bucket 且在根级 ──
-      if (!this.bucket && !prefix) {
-        if (nextContinuationToken == null) return { success: false, objectInfos: [], desc: "没有更多内容了" };
-        if (nextContinuationToken === '' || !this._virtualBuckets.length) {
-          this._virtualBuckets = await this.listBuckets();
-        }
-        return { success: true, objectInfos: this._virtualBuckets.map(b => ({
-          name: b,
-          objectName: b,
-          type: 'directory' as const,
-        })), nextContinuationToken: null };
+      const context = captureS3BrowseContext(this.connection, this, options);
+      const client = this.s3Client;
+      if (nextContinuationToken === null) return { success: false, objectInfos: [], desc: "没有更多内容了" };
+      if (!context.bucket && !prefix) {
+        const response = await client.send(new ListBucketsCommand(context.explicit ? {
+          MaxBuckets: context.pageSize, ContinuationToken: nextContinuationToken || undefined,
+        } : {}), options?.abortSignal ? { abortSignal: options.abortSignal } : undefined);
+        if (context.explicit && response.ContinuationToken && response.ContinuationToken === nextContinuationToken) throw new Error("BROWSE_INCOMPLETE_PAGE");
+        const buckets = (response.Buckets || []).map(bucket => bucket.Name || '').filter(Boolean);
+        if (context.explicit && buckets.length > context.pageSize) throw new Error("BROWSE_PAGE_LIMIT_EXCEEDED");
+        const result = { success: true as const, objectInfos: buckets.map(bucket => ({ name: bucket, objectName: bucket, type: 'directory' as const })),
+          nextContinuationToken: context.explicit ? response.ContinuationToken || null : null };
+        logS3('debug', 'browse.request.completed', {
+          requestId, connectionAlias, locationAlias, durationMs: Math.round(performance.now() - startedAt),
+          itemCount: result.objectInfos.length, hasMore: !!result.nextContinuationToken,
+        });
+        return result;
       }
-
-      // ── 正常 bucket 内列表 ──
-      return this._listObjectsInBucket(prefix, nextContinuationToken, options);
-    } catch (err: any) {
-      const name = err?.name || '';
-      const message = (err?.message || String(err)) as string;
-      if (name === 'AbortError' || /aborted|abort/i.test(message)) {
-        return { success: false, objectInfos: [], desc: 'aborted' };
+      const effectivePrefix = resolveBrowseKey(context, prefix);
+      const input: ListObjectsV2CommandInput = { Bucket: context.bucket, MaxKeys: context.pageSize, Delimiter: "/" };
+      if (effectivePrefix.length) input.Prefix = effectivePrefix.endsWith('/') ? effectivePrefix : effectivePrefix + '/';
+      if (nextContinuationToken.length) input.ContinuationToken = nextContinuationToken;
+      const response = await client.send(new ListObjectsV2Command(input), options?.abortSignal ? { abortSignal: options.abortSignal } : undefined);
+      if (context.explicit && (response.Contents?.length || 0) + (response.CommonPrefixes?.length || 0) > context.pageSize) {
+        throw new Error("BROWSE_PAGE_LIMIT_EXCEEDED");
       }
-      return { success: false, objectInfos: [], desc: message }
-    }
-  }
-
-  /** bucket 内部的 listObjects 实现 */
-  private async _listObjectsInBucket(prefix: string, nextContinuationToken: string | null, options?: { abortSignal?: AbortSignal }): Promise<ListObjectsResponse> {
-    const { bucket = '' } = this;
-    const effectivePrefix = this.resolveKey(prefix);
-
-    if (nextContinuationToken == null) return { success: false, objectInfos: [], desc: "没有更多内容了" };
-
-    const input: ListObjectsV2CommandInput = {
-      Bucket: bucket,
-      MaxKeys: 1000,
-      Delimiter: "/",
-    }
-    if (effectivePrefix.length > 0) input.Prefix = effectivePrefix.endsWith('/') ? effectivePrefix : `${effectivePrefix}/`;
-    if (nextContinuationToken.length > 0) input.ContinuationToken = nextContinuationToken;
-    const command = new ListObjectsV2Command(input);
-    const response = await this.s3Client.send(command, options?.abortSignal ? { abortSignal: options.abortSignal } : undefined);
-
-    const listObjects: ListObjectsResponse = { success: true, objectInfos: [] };
-
-    response.Contents?.forEach((item) => {
-      if (item.Key?.endsWith('/')) {
-        return
+      if (context.explicit && ((response.IsTruncated && !response.NextContinuationToken) ||
+        (response.NextContinuationToken && response.NextContinuationToken === nextContinuationToken))) throw new Error("BROWSE_INCOMPLETE_PAGE");
+      const result: ListObjectsResponse = { success: true, objectInfos: [], nextContinuationToken: response.NextContinuationToken || null };
+      for (const item of response.Contents || []) {
+        if (context.explicit && (!item.Key || !item.Key.startsWith(input.Prefix || ""))) throw new Error("BROWSE_INVALID_PAGE");
+        if (item.Key?.endsWith('/')) continue;
+        const objectName = stripBrowseKey(context, item.Key || '');
+        result.objectInfos.push({ name: nodePath.basename(objectName), objectName, lastModified: item.LastModified, size: item.Size });
       }
-      const strippedKey = this.stripKey(item.Key || '');
-      listObjects.objectInfos.push({
-        name: nodePath.basename(strippedKey),
-        objectName: strippedKey,
-        lastModified: item.LastModified,
-        size: item.Size
+      for (const item of response.CommonPrefixes || []) {
+        if (context.explicit && (!item.Prefix || !item.Prefix.startsWith(input.Prefix || "") || !item.Prefix.endsWith("/"))) throw new Error("BROWSE_INVALID_PAGE");
+        const objectName = stripBrowseKey(context, item.Prefix || '');
+        result.objectInfos.push({ name: nodePath.basename(objectName), objectName, type: 'directory' });
+      }
+      logS3('debug', 'browse.request.completed', {
+        requestId, connectionAlias, locationAlias, durationMs: Math.round(performance.now() - startedAt),
+        itemCount: result.objectInfos.length, hasMore: !!result.nextContinuationToken,
       });
-    });
-
-    response.CommonPrefixes?.forEach((item) => {
-      const strippedPrefix = this.stripKey(item.Prefix || '');
-      listObjects.objectInfos.push({
-        name: nodePath.basename(strippedPrefix),
-        objectName: strippedPrefix,
-        type: 'directory'
+      return result;
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      const aborted = options?.abortSignal?.aborted || (error instanceof Error && error.name === 'AbortError') || /abort/i.test(message);
+      const errorName = error instanceof Error ? error.name : 'UnknownError';
+      const httpStatusCode = (error as any)?.$metadata?.httpStatusCode;
+      logS3(aborted ? 'debug' : 'warn', aborted ? 'browse.request.canceled' : 'browse.request.failed', {
+        requestId, connectionAlias, locationAlias, durationMs: Math.round(performance.now() - startedAt),
+        errorName, httpStatusCode: Number.isInteger(httpStatusCode) ? httpStatusCode : undefined,
       });
-    });
-    listObjects.nextContinuationToken = response.NextContinuationToken;
-    return listObjects;
+      return { success: false, objectInfos: [], desc: aborted ? 'aborted' : message };
+    }
   }
 
   async deleteObject(objectNames: string[]): Promise<DeleteObjectResponse> {

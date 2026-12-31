@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BucketView · 传输中心 v2 原型</title>
+<style>
+  :root {
+    --bv-bg: #f1f3f6;
+    --bv-surface: #ffffff;
+    --bv-subtle: #f8fafc;
+    --bv-hover: #edf1f6;
+    --bv-border: #e8ebef;
+    --bv-border-strong: #d3dae3;
+    --bv-text: #26374b;
+    --bv-muted: #6c7a89;
+    --bv-faint: #94a3b8;
+    --bv-accent: #1890ff;
+    --bv-accent-soft: #e3effc;
+    --bv-success: #16876a;
+    --bv-success-soft: #e6f6f1;
+    --bv-warning: #936522;
+    --bv-warning-soft: #fff7e8;
+    --bv-danger: #bd3434;
+    --bv-danger-soft: #fef2f2;
+    --bv-shadow: 0 4px 16px rgba(35, 59, 85, 0.06);
+  }
+  [data-theme="dark"] {
+    --bv-bg: #181d25;
+    --bv-surface: #222933;
+    --bv-subtle: #1d232d;
+    --bv-hover: #2a3340;
+    --bv-border: #323c4a;
+    --bv-border-strong: #3f4b5c;
+    --bv-text: #e2e8f0;
+    --bv-muted: #94a3b8;
+    --bv-faint: #64748b;
+    --bv-accent: #72b7f2;
+    --bv-accent-soft: #1e354d;
+    --bv-success: #5cd6b3;
+    --bv-success-soft: #1d3c34;
+    --bv-warning: #f5b963;
+    --bv-warning-soft: #3a2e1b;
+    --bv-danger: #f87171;
+    --bv-danger-soft: #3b1d20;
+    --bv-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bv-bg);
+    color: var(--bv-text);
+    font-size: 13px;
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Left App Sidebar (188px) */
+  .sidebar {
+    width: 188px;
+    padding: 12px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .brand-row {
+    display: flex; align-items: center; gap: 8px; padding: 4px 8px 12px;
+    font-weight: 700; font-size: 14px;
+  }
+  .brand-logo {
+    width: 24px; height: 24px; border-radius: 6px;
+    background: var(--bv-accent); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 12px;
+  }
+  .nav-group { display: flex; flex-direction: column; gap: 4px; }
+  .nav-btn {
+    height: 34px; padding: 0 10px; border-radius: 7px; border: none;
+    background: transparent; color: var(--bv-text); font-size: 13px;
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; text-align: left;
+  }
+  .nav-btn:hover { background: var(--bv-hover); }
+  .nav-btn.active { background: var(--bv-accent-soft); color: var(--bv-accent); font-weight: 600; }
+  .nav-left { display: flex; align-items: center; gap: 8px; }
+  .count-pill {
+    padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    background: var(--bv-accent); color: #fff;
+  }
+  .sb-section {
+    margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--bv-border);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .sb-label { font-size: 11px; font-weight: 600; color: var(--bv-muted); padding: 0 8px 4px; }
+  .conn-row {
+    padding: 6px 8px; border-radius: 6px; font-size: 12.5px; color: var(--bv-muted);
+    display: flex; align-items: center; gap: 7px; cursor: pointer;
+  }
+  .conn-row:hover { background: var(--bv-hover); color: var(--bv-text); }
+  .sb-foot { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--bv-border); }
+
+  /* Main Container */
+  .main-wrap {
+    flex: 1; padding: 10px 12px 12px 0; display: flex; min-width: 0;
+  }
+  .main-card {
+    flex: 1; background: var(--bv-surface); border: 1px solid var(--bv-border);
+    border-radius: 10px; box-shadow: var(--bv-shadow);
+    display: flex; flex-direction: column; min-width: 0; overflow: hidden; position: relative;
+  }
+
+  /* Page Header */
+  .tc-header {
+    height: 54px; padding: 0 20px; border-bottom: 1px solid var(--bv-border);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-shrink: 0;
+  }
+  .tc-head-left { display: flex; align-items: center; gap: 18px; }
+  .tc-title { font-size: 15px; font-weight: 700; }
+  .seg-tabs {
+    display: inline-flex; padding: 3px; border-radius: 8px;
+    background: var(--bv-subtle); border: 1px solid var(--bv-border); gap: 2px;
+  }
+  .seg-tab {
+    height: 26px; padding: 0 12px; border-radius: 6px; border: none;
+    background: transparent; color: var(--bv-muted); font-size: 12.5px; font-weight: 500;
+    cursor: pointer;
+  }
+  .seg-tab.active {
+    background: var(--bv-surface); color: var(--bv-text); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
+  }
+  .tc-head-right { display: flex; align-items: center; gap: 8px; }
+
+  .btn {
+    height: 30px; padding: 0 12px; border-radius: 7px;
+    border: 1px solid var(--bv-border-strong); background: var(--bv-surface);
+    color: var(--bv-text); font-size: 12.5px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  }
+  .btn:hover { background: var(--bv-hover); }
+  .btn.primary { background: var(--bv-accent); border-color: var(--bv-accent); color: #fff; }
+  .btn.subtle { background: var(--bv-subtle); border-color: var(--bv-border); }
+  .btn.sm { height: 26px; padding: 0 9px; font-size: 12px; }
+
+  /* VIEW 1: Master-Detail Runs + Ledger */
+  .master-detail { flex: 1; display: grid; grid-template-columns: 370px 1fr; min-height: 0; }
+  .run-list-col {
+    border-right: 1px solid var(--bv-border);
+    display: flex; flex-direction: column; min-height: 0; background: var(--bv-subtle);
+  }
+  .filter-bar {
+    padding: 10px 12px; border-bottom: 1px solid var(--bv-border);
+    display: flex; align-items: center; gap: 6px; background: var(--bv-surface);
+  }
+  .chip {
+    height: 24px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--bv-border);
+    background: transparent; color: var(--bv-muted); font-size: 11.5px; cursor: pointer;
+  }
+  .chip.active { background: var(--bv-accent-soft); border-color: transparent; color: var(--bv-accent); font-weight: 600; }
+
+  .run-items { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+  .run-item {
+    padding: 11px 12px; border-radius: 8px; border: 1px solid transparent;
+    background: var(--bv-surface); cursor: pointer;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .run-item:hover { border-color: var(--bv-border-strong); }
+  .run-item.active {
+    border-color: var(--bv-accent);
+    box-shadow: 0 0 0 1px var(--bv-accent) inset;
+  }
+  .run-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .run-name-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .fmt-badge {
+    width: 24px; height: 24px; border-radius: 6px; font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .fmt-video { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
+  .fmt-dir { background: var(--bv-accent-soft); color: var(--bv-accent); }
+  .fmt-pack { background: rgba(234, 88, 12, 0.12); color: #ea580c; }
+  .run-title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status-pill {
+    padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; flex-shrink: 0;
+  }
+  .st-ok { background: var(--bv-success-soft); color: var(--bv-success); }
+  .st-run { background: var(--bv-accent-soft); color: var(--bv-accent); }
+  .st-warn { background: var(--bv-warning-soft); color: var(--bv-warning); }
+  .run-route {
+    font-size: 12px; color: var(--bv-muted);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .route-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .num-mono { font-variant-numeric: tabular-nums; font-size: 11.5px; color: var(--bv-muted); flex-shrink: 0; }
+
+  /* Right Detail + Ledger */
+  .detail-col { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  .detail-hero {
+    padding: 18px 22px 16px; border-bottom: 1px solid var(--bv-border);
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .dh-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .dh-title { font-size: 16px; font-weight: 700; word-break: break-all; }
+  .dh-sub { font-size: 12px; color: var(--bv-muted); margin-top: 4px; }
+  .dh-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  .route-stage {
+    padding: 10px 14px; border-radius: 8px; background: var(--bv-subtle); border: 1px solid var(--bv-border);
+    display: flex; align-items: center; gap: 12px;
+  }
+  .ep-box { flex: 1; min-width: 0; }
+  .ep-k { font-size: 11px; color: var(--bv-muted); }
+  .ep-v { font-size: 12.5px; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .flow-arrow {
+    padding: 3px 10px; border-radius: 999px; background: var(--bv-accent-soft); color: var(--bv-accent);
+    font-size: 11px; font-weight: 600; flex-shrink: 0;
+  }
+
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi {
+    padding: 9px 12px; border-radius: 8px; border: 1px solid var(--bv-border); background: var(--bv-surface);
+  }
+  .kpi-label { font-size: 11.5px; color: var(--bv-muted); }
+  .kpi-val { font-size: 16px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  .ledger-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .ledger-bar {
+    height: 42px; padding: 0 22px; border-bottom: 1px solid var(--bv-border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .ledger-table-head, .ledger-row {
+    display: grid; grid-template-columns: 1fr 74px 86px 140px;
+    align-items: center; padding: 0 22px; gap: 10px;
+  }
+  .ledger-table-head {
+    height: 34px; border-bottom: 1px solid var(--bv-border); background: var(--bv-subtle);
+    font-size: 11.5px; font-weight: 600; color: var(--bv-muted);
+  }
+  .ledger-rows { flex: 1; overflow-y: auto; }
+  .ledger-row {
+    min-height: 42px; border-bottom: 1px solid var(--bv-border); font-size: 12.5px;
+  }
+  .ledger-row:hover { background: var(--bv-hover); }
+
+  /* VIEW 2: Visual Transfer Pipeline Creator */
+  .creator-stage {
+    flex: 1; overflow-y: auto; padding: 24px 28px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .pipeline-board {
+    display: grid;
+    grid-template-columns: 1fr 164px 1fr;
+    align-items: stretch;
+    gap: 0;
+  }
+  .endpoint-card {
+    border: 1px solid var(--bv-border-strong); border-radius: 12px;
+    background: var(--bv-surface); padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .endpoint-head {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .ep-badge { font-size: 12px; font-weight: 700; color: var(--bv-accent); }
+  .selector-box {
+    padding: 10px 12px; border-radius: 8px; border: 1px solid var(--bv-border);
+    background: var(--bv-subtle); display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .path-tree-box {
+    border: 1px solid var(--bv-border); border-radius: 8px; overflow: hidden;
+  }
+  .crumb-head {
+    padding: 7px 10px; background: var(--bv-subtle); border-bottom: 1px solid var(--bv-border);
+    font-size: 12px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .mini-picker-row {
+    padding: 7px 10px; border-bottom: 1px solid var(--bv-border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; cursor: pointer;
+  }
+  .mini-picker-row:last-child { border-bottom: none; }
+  .mini-picker-row.picked { background: var(--bv-accent-soft); font-weight: 600; }
+
+  /* Center Visual Flow Hub (The Hero Element) */
+  .pipeline-hub {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    padding: 0 10px; position: relative;
+  }
+  .pipeline-line {
+    position: absolute; top: 50%; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--bv-border-strong), var(--bv-accent), var(--bv-border-strong));
+    z-index: 0;
+  }
+  .mode-stack {
+    position: relative; z-index: 1;
+    padding: 4px; border-radius: 10px; background: var(--bv-surface);
+    border: 1px solid var(--bv-border-strong); box-shadow: var(--bv-shadow);
+    display: flex; flex-direction: column; gap: 3px; width: 136px;
+  }
+  .mode-opt {
+    padding: 6px 10px; border-radius: 7px; border: none; background: transparent;
+    color: var(--bv-muted); font-size: 12px; font-weight: 500; text-align: left; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .mode-opt.active { background: var(--bv-accent); color: #fff; font-weight: 600; }
+  .mode-hint {
+    position: relative; z-index: 1; background: var(--bv-surface);
+    padding: 3px 8px; border-radius: 6px; font-size: 11px; color: var(--bv-muted); text-align: center;
+  }
+
+  /* Single-line Progressive Disclosure Policy Bar */
+  .policy-strip {
+    padding: 12px 16px; border-radius: 10px; border: 1px solid var(--bv-border);
+    background: var(--bv-subtle); display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .policy-drawer {
+    padding: 14px 16px; border-radius: 10px; border: 1px solid var(--bv-border-strong);
+    background: var(--bv-surface); display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+  }
+  .creator-footer {
+    display: flex; align-items: center; justify-content: space-between; padding-top: 4px;
+  }
+
+  /* VIEW 3: Reusable Templates */
+  .tpl-view { flex: 1; padding: 20px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  .tpl-row {
+    padding: 14px 16px; border-radius: 10px; border: 1px solid var(--bv-border);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+
+  /* Technical Drawer Modal (Hidden until requested) */
+  .tech-pop {
+    position: absolute; top: 54px; right: 0; bottom: 0; width: 380px;
+    background: var(--bv-surface); border-left: 1px solid var(--bv-border);
+    box-shadow: -8px 0 24px rgba(0,0,0,0.12); padding: 16px;
+    display: flex; flex-direction: column; gap: 12px; z-index: 30;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body data-theme="light">
+
+<aside class="sidebar">
+  <div>
+    <div class="brand-row">
+      <div class="brand-logo">B</div>
+      <span>BucketView</span>
+    </div>
+    <div class="nav-group">
+      <button class="nav-btn"><span class="nav-left">📁 文件浏览</span></button>
+      <button class="nav-btn active"><span class="nav-left">⇅ 传输中心</span><span class="count-pill">1</span></button>
+    </div>
+
+    <div class="sb-section">
+      <div class="sb-label">常用存储</div>
+      <div class="conn-row">● oss-final-2026</div>
+      <div class="conn-row">● aliyun-media-prod</div>
+      <div class="conn-row">● local-Downloads</div>
+    </div>
+  </div>
+
+  <div class="sb-foot">
+    <button class="nav-btn"><span class="nav-left">💽 磁盘挂载</span></button>
+    <button class="nav-btn" onclick="toggleTheme()"><span class="nav-left">◐ 切换主题</span></button>
+    <button class="nav-btn"><span class="nav-left">⚙ 设置</span></button>
+  </div>
+</aside>
+
+<div class="main-wrap">
+  <main class="main-card">
+    <!-- Unified Header -->
+    <header class="tc-header">
+      <div class="tc-head-left">
+        <span class="tc-title">传输中心</span>
+        <div class="seg-tabs">
+          <button class="seg-tab active" id="tab-runs" onclick="setTab('runs')">运行与台账</button>
+          <button class="seg-tab" id="tab-create" onclick="setTab('create')">新建传输</button>
+          <button class="seg-tab" id="tab-tpl" onclick="setTab('templates')">常用模板 (3)</button>
+        </div>
+      </div>
+      <div class="tc-head-right">
+        <button class="btn subtle sm" onclick="toggleTheme()">Light / Dark</button>
+        <button class="btn primary sm" onclick="setTab('create')">+ 新建传输</button>
+      </div>
+    </header>
+
+    <!-- VIEW 1: Transfer Center Master-Detail + Per-File Ledger -->
+    <section class="master-detail" id="view-runs">
+      <div class="run-list-col">
+        <div class="filter-bar">
+          <button class="chip active">全部 (4)</button>
+          <button class="chip">进行中 (1)</button>
+          <button class="chip">异常 (1)</button>
+          <button class="chip">已完成 (2)</button>
+        </div>
+        <div class="run-items">
+          <div class="run-item active">
+            <div class="run-top">
+              <div class="run-name-wrap">
+                <div class="fmt-badge fmt-video">MP4</div>
+                <span class="run-title">1C44C7C9B6...3181.mp4</span>
+              </div>
+              <span class="status-pill st-ok">已完成</span>
+            </div>
+            <div class="run-route">
+              <span class="route-text">oss-final-2026 → 本地 Downloads</span>
+              <span class="num-mono">15.3 MB &nbsp; 2s</span>
+            </div>
+          </div>
+
+          <div class="run-item">
+            <div class="run-top">
+              <div class="run-name-wrap">
+                <div class="fmt-badge fmt-dir">DIR</div>
+                <span class="run-title">20261221_成片导出 等 128 项</span>
+              </div>
+              <span class="status-pill st-run">68%</span>
+            </div>
+            <div class="run-route">
+              <span class="route-text">aliyun-media → cos-backup</span>
+              <span class="num-mono">42.6 MB/s</span>
+            </div>
+          </div>
+
+          <div class="run-item">
+            <div class="run-top">
+              <div class="run-name-wrap">
+                <div class="fmt-badge fmt-dir">DIR</div>
+                <span class="run-title">ffmpeg-win64-libs</span>
+              </div>
+              <span class="status-pill st-warn">部分失败</span>
+            </div>
+            <div class="run-route">
+              <span class="route-text">本地 Downloads → mediacloud</span>
+              <span class="num-mono">29 / 30 项</span>
+            </div>
+          </div>
+
+          <div class="run-item">
+            <div class="run-top">
+              <div class="run-name-wrap">
+                <div class="fmt-badge fmt-pack">ZIP</div>
+                <span class="run-title">release-v1.0.18-win.zip</span>
+              </div>
+              <span class="status-pill st-ok">已完成</span>
+            </div>
+            <div class="run-route">
+              <span class="route-text">oss-release → 本地桌面</span>
+              <span class="num-mono">84.0 MB &nbsp; 4s</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="detail-col">
+        <div class="detail-hero">
+          <div class="dh-top">
+            <div>
+              <div class="dh-title">1C44C7C9B6CCEDFDBB5C50419EDF9B60_20261221_1_1_3181.mp4</div>
+              <div class="dh-sub">2026/12/29 20:01:57 开始，单文件下载，耗时 2 秒</div>
+            </div>
+            <div class="dh-actions">
+              <button class="btn sm" onclick="setTab('create')">再次传输</button>
+              <button class="btn sm">打开目标位置</button>
+              <button class="btn sm" onclick="toggleTech()" title="查看技术参数与诊断">⋯</button>
+            </div>
+          </div>
+
+          <div class="route-stage">
+            <div class="ep-box">
+              <div class="ep-k">来源存储</div>
+              <div class="ep-v">oss-final-2026 / final-2026-output / 20261221</div>
+            </div>
+            <div class="flow-arrow">复制 →</div>
+            <div class="ep-box">
+              <div class="ep-k">目标位置</div>
+              <div class="ep-v">本机 · C:\Users\Administrator\Downloads</div>
+            </div>
+          </div>
+
+          <div class="kpi-strip">
+            <div class="kpi"><div class="kpi-label">传输成功</div><div class="kpi-val" style="color:var(--bv-success);">1 项</div></div>
+            <div class="kpi"><div class="kpi-label">失败 / 跳过</div><div class="kpi-val">0 / 0</div></div>
+            <div class="kpi"><div class="kpi-label">总数据量</div><div class="kpi-val">15.3 MB</div></div>
+            <div class="kpi"><div class="kpi-label">平均速率</div><div class="kpi-val">8.0 MB/s</div></div>
+          </div>
+        </div>
+
+        <div class="ledger-wrap">
+          <div class="ledger-bar">
+            <strong style="font-size:13px;">逐文件执行台账</strong>
+            <div style="display:flex;gap:6px;">
+              <button class="chip active">全部 (1)</button>
+              <button class="chip">仅失败 (0)</button>
+              <button class="chip">已跳过 (0)</button>
+            </div>
+          </div>
+          <div class="ledger-table-head">
+            <span>文件名称</span>
+            <span>动作</span>
+            <span>大小</span>
+            <span>执行结果</span>
+          </div>
+          <div class="ledger-rows">
+            <div class="ledger-row">
+              <span style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">1C44C7C9B6CCEDFDBB5C50419EDF9B60_20261221_1_1_3181.mp4</span>
+              <span>下载写入</span>
+              <span class="num-mono">15.3 MB</span>
+              <span style="color:var(--bv-success);font-weight:600;">✓ 校验通过</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hidden Technical Drawer (only opens from ⋯) -->
+      <aside class="tech-pop hidden" id="tech-pop">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>技术参数与诊断</strong>
+          <button class="btn sm" onclick="toggleTech()">关闭</button>
+        </div>
+        <div style="font-size:12px;color:var(--bv-muted);line-height:1.7;">
+          <div>任务编号：<code>a2ddf3a1-5a0d-425e-bac3-f8a7a662df40</code></div>
+          <div>执行环境：本机桌面 · 4 并发 · 标准核对</div>
+          <div>冲突策略：覆盖同名文件</div>
+        </div>
+        <pre style="flex:1;padding:10px;border-radius:8px;background:var(--bv-subtle);border:1px solid var(--bv-border);font-size:11px;overflow:auto;">{
+  "operation": "copy",
+  "selection": {
+    "kind": "file",
+    "sourceName": "1C44...3181.mp4"
+  }
+}</pre>
+        <button class="btn primary sm">导出脱敏诊断包</button>
+      </aside>
+    </section>
+
+    <!-- VIEW 2: Visual Pipeline Transfer Creator -->
+    <section class="creator-stage hidden" id="view-create">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <div>
+          <h2 style="font-size:16px;">可视化传输创建</h2>
+          <div style="font-size:12px;color:var(--bv-muted);margin-top:2px;">挑选源端内容与目标目录，直接预览并启动传输</div>
+        </div>
+        <button class="btn sm">从当前文件浏览页一键带入</button>
+      </div>
+
+      <div class="pipeline-board">
+        <!-- Source Card -->
+        <div class="endpoint-card">
+          <div class="endpoint-head">
+            <span class="ep-badge">源端 · 传什么</span>
+            <button class="btn sm">切换存储</button>
+          </div>
+          <div class="selector-box">
+            <div>
+              <div style="font-weight:600;">oss-final-2026</div>
+              <div style="font-size:11.5px;color:var(--bv-muted);">存储桶：final-2026-output</div>
+            </div>
+            <span class="status-pill st-ok">已连接</span>
+          </div>
+          <div class="path-tree-box">
+            <div class="crumb-head">
+              <span>路径：final-2026-output / <strong>20261221</strong></span>
+              <span style="color:var(--bv-accent);cursor:pointer;">浏览切换</span>
+            </div>
+            <div class="mini-picker-row picked">
+              <span>☑ 1C44C7C9B6...3181.mp4</span>
+              <span class="num-mono">15.3 MB</span>
+            </div>
+            <div class="mini-picker-row">
+              <span>☐ 20261221_subtitle.srt</span>
+              <span class="num-mono">48 KB</span>
+            </div>
+            <div class="mini-picker-row">
+              <span>☐ cover-poster.jpg</span>
+              <span class="num-mono">1.2 MB</span>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--bv-muted);">已选中：<strong>1 个文件（15.3 MB）</strong></div>
+        </div>
+
+        <!-- Center Flow Spine -->
+        <div class="pipeline-hub">
+          <div class="pipeline-line"></div>
+          <div class="mode-stack">
+            <button class="mode-opt active"><span>复制文件</span><span>→</span></button>
+            <button class="mode-opt"><span>移动并清理</span><span>⇥</span></button>
+            <button class="mode-opt"><span>镜像同步</span><span>⇄</span></button>
+          </div>
+          <div class="mode-hint">保留目标已有其他文件</div>
+        </div>
+
+        <!-- Destination Card -->
+        <div class="endpoint-card">
+          <div class="endpoint-head">
+            <span class="ep-badge">目标端 · 传到哪</span>
+            <button class="btn sm">选择目录</button>
+          </div>
+          <div class="selector-box">
+            <div>
+              <div style="font-weight:600;">本地电脑 · 下载目录</div>
+              <div style="font-size:11.5px;color:var(--bv-muted);">C:\Users\Administrator\Downloads</div>
+            </div>
+            <span class="status-pill st-ok">可写入</span>
+          </div>
+          <div class="path-tree-box">
+            <div class="crumb-head">
+              <span>目标子目录</span>
+              <span style="color:var(--bv-accent);cursor:pointer;">+ 新建文件夹</span>
+            </div>
+            <div class="mini-picker-row picked">
+              <span>📁 Downloads（根目录）</span>
+              <span style="color:var(--bv-accent);font-size:11.5px;">接收位置</span>
+            </div>
+            <div class="mini-picker-row">
+              <span>📁 2026-media-exports</span>
+              <span class="num-mono">目录</span>
+            </div>
+            <div class="mini-picker-row">
+              <span>📁 tmp-review</span>
+              <span class="num-mono">目录</span>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--bv-muted);">落地路径：<strong>Downloads\1C44...3181.mp4</strong></div>
+        </div>
+      </div>
+
+      <!-- Progressive Disclosure Single-Line Strip -->
+      <div class="policy-strip">
+        <span style="font-size:12.5px;">传输策略：<strong>跳过已存在文件</strong>，4 路并发，不限速，按大小与修改时间核对</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn sm" onclick="toggleAdv()">调整策略 ▾</button>
+          <button class="btn sm">存为常用模板</button>
+        </div>
+      </div>
+
+      <div class="policy-drawer hidden" id="adv-box">
+        <div><div style="font-size:11.5px;color:var(--bv-muted);margin-bottom:4px;">同名冲突处理</div><strong>跳过已存在文件</strong></div>
+        <div><div style="font-size:11.5px;color:var(--bv-muted);margin-bottom:4px;">并发与限速</div><strong>4 并发 · 不限速</strong></div>
+        <div><div style="font-size:11.5px;color:var(--bv-muted);margin-bottom:4px;">排除规则</div><strong>已忽略 .DS_Store / *.tmp</strong></div>
+      </div>
+
+      <div class="creator-footer">
+        <span style="font-size:12px;color:var(--bv-muted);">点击「预演并检查差异」可先查看增删清单再启动</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn">预演并检查差异</button>
+          <button class="btn primary" onclick="setTab('runs')">立即开始传输</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: Reusable Templates -->
+    <section class="tpl-view hidden" id="view-templates">
+      <div class="tpl-row">
+        <div>
+          <div style="font-weight:600;font-size:14px;">每日媒资成片回传本地</div>
+          <div style="font-size:12px;color:var(--bv-muted);margin-top:3px;">oss-final-2026 / 20261221 → 本地 Downloads · 复制 · 跳过已存在</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn sm" onclick="setTab('create')">调整参数</button>
+          <button class="btn primary sm" onclick="setTab('runs')">立即运行</button>
+        </div>
+      </div>
+      <div class="tpl-row">
+        <div>
+          <div style="font-weight:600;font-size:14px;">生产桶镜像容灾同步</div>
+          <div style="font-size:12px;color:var(--bv-muted);margin-top:3px;">aliyun-media-prod → cos-backup · 镜像同步 · 8 并发</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn sm" onclick="setTab('create')">调整参数</button>
+          <button class="btn primary sm" onclick="setTab('runs')">预演运行</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  function setTab(t) {
+    ['runs', 'create', 'templates'].forEach(k => {
+      document.getElementById('view-' + k).classList.toggle('hidden', k !== t);
+      const tabBtn = document.getElementById('tab-' + (k === 'templates' ? 'tpl' : k));
+      if (tabBtn) tabBtn.classList.toggle('active', k === t);
+    });
+  }
+  function toggleTech() { document.getElementById('tech-pop').classList.toggle('hidden'); }
+  function toggleAdv() { document.getElementById('adv-box').classList.toggle('hidden'); }
+  function toggleTheme() {
+    const cur = document.body.getAttribute('data-theme');
+    document.body.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+  }
+  const q = new URLSearchParams(location.search);
+  if (q.get('tab')) setTab(q.get('tab'));
+  if (q.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
+</script>
+</body>
+</html>

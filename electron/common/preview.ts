@@ -7,6 +7,7 @@ export const PREVIEW_IPC = {
   closeRequested: 'preview-window:close-requested',
   confirmClose: 'preview-window:confirm-close',
   saveText: 'preview-window:save-text',
+  saveTextResult: 'preview-window:save-text-result',
   requestDownload: 'preview-window:request-download',
 } as const;
 
@@ -64,6 +65,13 @@ export interface PreviewWindowOpenResult {
 export interface PreviewTextSaveRequest {
   previewId: string;
   content: string;
+}
+
+export interface PreviewTextSaveResult {
+  previewId: string;
+  success: boolean;
+  error?: string;
+  eTag?: string;
 }
 
 export interface PreviewDownloadRequest {

@@ -47,3 +47,7 @@ ocr_pdf_to_word.py
 temp_ocr/
 
 *.tsbuildinfo
+*.smoke-key
+.tmp/
+.env*
+!/.env.example

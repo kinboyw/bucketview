@@ -1,0 +1,315 @@
+{
+  "checkedAt": "2026-11-08T16:04:29.008Z",
+  "scope": "Product prototype only; no production or storage acceptance claims.",
+  "commands": [
+    {
+      "command": "node --check docs/prototypes/storage-workbench/prototype.mjs",
+      "passed": true
+    },
+    {
+      "command": "node --check docs/prototypes/storage-workbench/build.mjs",
+      "passed": true
+    },
+    {
+      "command": "node docs/prototypes/storage-workbench/build.mjs",
+      "passed": true
+    }
+  ],
+  "browser": {
+    "engine": "Orca embedded Chromium",
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "layoutChecks": [
+      {
+        "bottom": 958,
+        "limit": 960,
+        "passed": true,
+        "screen": "guide"
+      },
+      {
+        "bottom": 921,
+        "limit": 936,
+        "passed": true,
+        "screen": "workspace"
+      },
+      {
+        "bottom": 793,
+        "limit": 936,
+        "passed": true,
+        "screen": "compare"
+      },
+      {
+        "bottom": 885,
+        "limit": 936,
+        "passed": true,
+        "screen": "preflight"
+      },
+      {
+        "bottom": 900,
+        "limit": 936,
+        "passed": true,
+        "screen": "tasks"
+      },
+      {
+        "bottom": 916,
+        "limit": 936,
+        "passed": true,
+        "screen": "run"
+      },
+      {
+        "bottom": 741,
+        "limit": 936,
+        "passed": true,
+        "screen": "unknown"
+      },
+      {
+        "bottom": 815,
+        "limit": 936,
+        "passed": true,
+        "screen": "connections"
+      },
+      {
+        "bottom": 779,
+        "limit": 936,
+        "passed": true,
+        "screen": "add-connection"
+      },
+      {
+        "bottom": 929,
+        "limit": 936,
+        "passed": true,
+        "screen": "nodes"
+      },
+      {
+        "bottom": 885,
+        "limit": 936,
+        "passed": true,
+        "screen": "object"
+      },
+      {
+        "bottom": 803,
+        "limit": 936,
+        "passed": true,
+        "screen": "mounts"
+      },
+      {
+        "bottom": 832,
+        "limit": 936,
+        "passed": true,
+        "screen": "audit"
+      },
+      {
+        "bottom": 840,
+        "limit": 936,
+        "passed": true,
+        "screen": "automation"
+      },
+      {
+        "bottom": 902,
+        "limit": 936,
+        "passed": true,
+        "screen": "settings"
+      },
+      {
+        "bottom": 928,
+        "limit": 936,
+        "passed": true,
+        "screen": "states"
+      },
+      {
+        "bottom": 862,
+        "limit": 936,
+        "passed": true,
+        "screen": "platform"
+      }
+    ],
+    "interactionChecks": [
+      {
+        "name": "swap direction",
+        "passed": true
+      },
+      {
+        "name": "approval disabled until acknowledged",
+        "passed": true
+      },
+      {
+        "name": "preview source preserved",
+        "passed": true
+      },
+      {
+        "name": "acknowledgement enables approval",
+        "passed": true
+      },
+      {
+        "name": "run retains approved source",
+        "passed": true
+      },
+      {
+        "name": "unknown blocks resubmission",
+        "passed": true
+      },
+      {
+        "name": "manual note does not imply success",
+        "passed": true
+      },
+      {
+        "name": "local endpoint swaps to target pane",
+        "passed": true
+      },
+      {
+        "name": "local endpoint pins desktop executor",
+        "passed": true
+      },
+      {
+        "name": "download targets desktop Downloads",
+        "passed": true
+      },
+      {
+        "name": "empty source selection blocked",
+        "passed": true
+      },
+      {
+        "name": "page selection scopes fixture",
+        "passed": true
+      },
+      {
+        "name": "loaded file filter",
+        "passed": true
+      },
+      {
+        "name": "run status filter",
+        "passed": true
+      },
+      {
+        "name": "invalid connection save blocked",
+        "passed": true
+      },
+      {
+        "name": "valid mock save returns to connections",
+        "passed": true
+      },
+      {
+        "name": "unreleased scheduler disabled",
+        "passed": true
+      },
+      {
+        "name": "platform diagnostics reachable from settings",
+        "passed": true
+      },
+      {
+        "name": "unknown root cannot be cleaned or killed",
+        "passed": true
+      },
+      {
+        "name": "readonly discovery preserves ownership evidence",
+        "passed": true
+      }
+    ]
+  },
+  "ardot": {
+    "fileId": "741930672666016",
+    "pageId": "3046:1",
+    "editableArtboardCount": 17,
+    "nativeGeometryChecks": [
+      {
+        "screen": "00",
+        "nodeId": "3095:1",
+        "passed": true
+      },
+      {
+        "screen": "01",
+        "nodeId": "3087:1",
+        "passed": true
+      },
+      {
+        "screen": "02",
+        "nodeId": "3088:1",
+        "passed": true
+      },
+      {
+        "screen": "03",
+        "nodeId": "3089:1",
+        "passed": true
+      },
+      {
+        "screen": "04",
+        "nodeId": "3090:1",
+        "passed": true
+      },
+      {
+        "screen": "05",
+        "nodeId": "3091:1",
+        "passed": true
+      },
+      {
+        "screen": "06",
+        "nodeId": "3092:1",
+        "passed": true
+      },
+      {
+        "screen": "07",
+        "nodeId": "3078:1",
+        "passed": true
+      },
+      {
+        "screen": "08",
+        "nodeId": "3079:1",
+        "passed": true
+      },
+      {
+        "screen": "09",
+        "nodeId": "3093:1",
+        "passed": true
+      },
+      {
+        "screen": "10",
+        "nodeId": "3094:1",
+        "passed": true
+      },
+      {
+        "screen": "11",
+        "nodeId": "3096:1",
+        "passed": true
+      },
+      {
+        "screen": "12",
+        "nodeId": "3083:1",
+        "passed": true
+      },
+      {
+        "screen": "13",
+        "nodeId": "3084:1",
+        "passed": true
+      },
+      {
+        "screen": "14",
+        "nodeId": "3097:1",
+        "passed": true
+      },
+      {
+        "screen": "15",
+        "nodeId": "3086:1",
+        "passed": true
+      },
+      {
+        "screen": "16",
+        "nodeId": "3098:1",
+        "passed": true
+      }
+    ],
+    "screenshotsCaptured": 17,
+    "clickReactionsSupported": false
+  },
+  "notTested": [
+    "Real S3 access",
+    "Real local or remote rclone execution",
+    "Cross-process byte recovery",
+    "Performance budget acceptance",
+    "Production migration",
+    "Platform mount and cleanup safety acceptance",
+    "Cross-platform behavior",
+    "Accessibility certification"
+  ]
+}

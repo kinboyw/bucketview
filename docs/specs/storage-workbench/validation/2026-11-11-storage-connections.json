@@ -1,0 +1,39 @@
+{
+  "status": "passed",
+  "startedAt": "2026-11-11T06:42:38.589Z",
+  "completedAt": "2026-11-11T06:42:40.108Z",
+  "checks": [
+    "managed S3 profile separates credentials, scope and default location",
+    "profile and nested snapshots are immutable and detached from their input",
+    "scope permits its exact root and descendants but rejects similarly named siblings",
+    "location rejects stale scope revisions, other connections and other buckets",
+    "S3 object paths preserve repeated slashes, dot segments, backslashes and wildcard characters",
+    "trailing slash scope does not silently include its slashless sibling",
+    "whitespace object prefixes are preserved instead of normalized to an unrestricted scope",
+    "default position can differ from the allowed root without changing scope",
+    "default position cannot escape its scope, bucket, connection or scope revision",
+    "all-authorized-buckets profile supports a virtual initial root without claiming IAM permissions",
+    "bucket-scoped profile allows different directories in that bucket only",
+    "unsupported provider, remote source, schema and malformed lifetimes fail closed",
+    "secret-bearing fields and undeclared configuration fields are rejected",
+    "endpoint rejects credentials, queries, fragments and unsupported schemes without echoing input",
+    "empty prefix scope, mixed scope variants and missing required flags are rejected",
+    "legacy adapter preserves identity, endpoint, region, addressing flags, group and disabled state",
+    "legacy bucket and prefix remain restrictions as well as initial position",
+    "legacy readonly maps to configuration lock without inventing read or write grants",
+    "legacy credentials, share material and unrelated UI state never enter adaptation output",
+    "missing or mismatched credential binding cannot produce an adapted profile",
+    "temporary legacy connection requires a session credential and remains session-only",
+    "prefix without a bucket requests review rather than silently broadening scope",
+    "legacy bucket-only and all-buckets variants do not invent fixed buckets",
+    "unambiguous legacy raw prefixes retain their original characters without double concatenation",
+    "legacy leading or trailing slash prefixes require review because old read paths disagree on normalization",
+    "legacy adaptation is deterministic and never mutates source configuration or credential binding",
+    "malformed legacy options request review instead of coercing types or echoing secrets"
+  ],
+  "sources": {
+    "modelSha256": "3a44f1cfae24f57a285431b8be1b42aa70a161965ea6e7370349b87f37ad4d3d",
+    "adapterSha256": "6e707ec9048f33c9d1616ff7c805cf4c8db58e2b1b94e7c53f5285281bdfbab2"
+  },
+  "scope": "Pure model and explicit legacy format adaptation only. No credentials are migrated, no persistent configuration is written, no trusted IPC, real storage, node reachability or backend permissions are tested."
+}

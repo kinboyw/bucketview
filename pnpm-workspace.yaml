@@ -1,12 +1,22 @@
 allowBuilds:
-  '@vue-office/docx': true
-  '@vue-office/excel': true
-  '@vue-office/pptx': true
-  better-sqlite3: true
-  core-js: true
-  electron: true
-  electron-winstaller: true
-  esbuild: true
-  koffi: true
-  vue-demi: true
-
+  '@vue-office/docx': set this to true or false
+  '@vue-office/excel': set this to true or false
+  '@vue-office/pptx': set this to true or false
+  better-sqlite3: set this to true or false
+  core-js: set this to true or false
+  electron: set this to true or false
+  electron-winstaller: set this to true or false
+  esbuild: set this to true or false
+  koffi: set this to true or false
+  vue-demi: set this to true or false
+onlyBuiltDependencies:
+  - '@vue-office/docx'
+  - '@vue-office/excel'
+  - '@vue-office/pptx'
+  - better-sqlite3
+  - core-js
+  - electron
+  - electron-winstaller
+  - esbuild
+  - koffi
+  - vue-demi

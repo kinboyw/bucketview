@@ -1,0 +1,8 @@
+{
+  "status": "passed",
+  "url": "http://127.0.0.1:4350/",
+  "httpStatus": 200,
+  "errors": [],
+  "date": "2026-11-11T08:08:19.141Z",
+  "scope": "Current Vite preview smoke: files, task manager, full-screen settings"
+}

@@ -1,0 +1,229 @@
+{
+  "specVersion": "0.4",
+  "startedAt": "2026-11-07T15:05:26.369Z",
+  "completedAt": "2026-11-07T15:05:27.257Z",
+  "acceptance": "AT-065",
+  "evidence": [
+    "M",
+    "L"
+  ],
+  "status": "passed",
+  "passed": 52,
+  "checks": [
+    {
+      "name": "strict TypeScript validation",
+      "status": "passed"
+    },
+    {
+      "name": "S3 copy and stable SHA-256",
+      "status": "passed"
+    },
+    {
+      "name": "property order does not change digest",
+      "status": "passed"
+    },
+    {
+      "name": "defaults are explicit in digest",
+      "status": "passed"
+    },
+    {
+      "name": "verification changes digest",
+      "status": "passed"
+    },
+    {
+      "name": "capability changes digest",
+      "status": "passed"
+    },
+    {
+      "name": "engine version changes digest",
+      "status": "passed"
+    },
+    {
+      "name": "location changes digest",
+      "status": "passed"
+    },
+    {
+      "name": "credential revision changes digest",
+      "status": "passed"
+    },
+    {
+      "name": "connection revision mismatch",
+      "status": "passed"
+    },
+    {
+      "name": "missing connection",
+      "status": "passed"
+    },
+    {
+      "name": "bucket scope denied",
+      "status": "passed"
+    },
+    {
+      "name": "prefix scope denied",
+      "status": "passed"
+    },
+    {
+      "name": "read-only destination denied",
+      "status": "passed"
+    },
+    {
+      "name": "wrong execution node denied",
+      "status": "passed"
+    },
+    {
+      "name": "offline node denied",
+      "status": "passed"
+    },
+    {
+      "name": "unsupported backend capability denied",
+      "status": "passed"
+    },
+    {
+      "name": "secret and arbitrary top-level options denied without echo",
+      "status": "passed"
+    },
+    {
+      "name": "nested credentials denied",
+      "status": "passed"
+    },
+    {
+      "name": "unknown policies denied",
+      "status": "passed"
+    },
+    {
+      "name": "dangerous operation not implemented by copy contract",
+      "status": "passed"
+    },
+    {
+      "name": "null input denied",
+      "status": "passed"
+    },
+    {
+      "name": "array input denied",
+      "status": "passed"
+    },
+    {
+      "name": "unsupported protocol denied",
+      "status": "passed"
+    },
+    {
+      "name": "S3 raw slash and literal wildcard preserved",
+      "status": "passed"
+    },
+    {
+      "name": "ambiguous dot segments rejected, not normalized",
+      "status": "passed"
+    },
+    {
+      "name": "object key length enforced",
+      "status": "passed"
+    },
+    {
+      "name": "S3 prefix must have directory boundary",
+      "status": "passed"
+    },
+    {
+      "name": "embedded NUL denied",
+      "status": "passed"
+    },
+    {
+      "name": "S3 download uses explicit local node",
+      "status": "passed"
+    },
+    {
+      "name": "upload uses local source",
+      "status": "passed"
+    },
+    {
+      "name": "desktop path cannot be submitted to remote node",
+      "status": "passed"
+    },
+    {
+      "name": "local path outside approved root denied",
+      "status": "passed"
+    },
+    {
+      "name": "local traversal denied",
+      "status": "passed"
+    },
+    {
+      "name": "relative local root denied",
+      "status": "passed"
+    },
+    {
+      "name": "current-drive rooted path denied",
+      "status": "passed"
+    },
+    {
+      "name": "local root alternate data stream denied",
+      "status": "passed"
+    },
+    {
+      "name": "local root reserved name denied",
+      "status": "passed"
+    },
+    {
+      "name": "UNC extension not accidentally enabled",
+      "status": "passed"
+    },
+    {
+      "name": "unsafe local filename denied: ../escape.txt",
+      "status": "passed"
+    },
+    {
+      "name": "unsafe local filename denied: C:\\escape.txt",
+      "status": "passed"
+    },
+    {
+      "name": "unsafe local filename denied: NUL.txt",
+      "status": "passed"
+    },
+    {
+      "name": "unsafe local filename denied: nested/COM1",
+      "status": "passed"
+    },
+    {
+      "name": "unsafe local filename denied: bad:stream",
+      "status": "passed"
+    },
+    {
+      "name": "unsafe local filename denied: trailing.",
+      "status": "passed"
+    },
+    {
+      "name": "input mutation cannot change frozen spec",
+      "status": "passed"
+    },
+    {
+      "name": "same-storage recursive directory copy denied across connection IDs",
+      "status": "passed"
+    },
+    {
+      "name": "same-storage exact file self-copy denied",
+      "status": "passed"
+    },
+    {
+      "name": "remote S3 execution remains remote",
+      "status": "passed"
+    },
+    {
+      "name": "POSIX local endpoint uses its execution node root",
+      "status": "passed"
+    },
+    {
+      "name": "local to local copy is not silently added",
+      "status": "passed"
+    },
+    {
+      "name": "request secrets absent from normalized storage",
+      "status": "passed"
+    }
+  ],
+  "nodeVersion": "v20.20.2",
+  "platform": "win32",
+  "typescriptVersion": "5.9.3",
+  "sourceSha256": "6780b5b772c76ee1ddcfb1c57ac39966c3c04ee58f78908a8e570a4791757bd0",
+  "verifierSha256": "ca1ef837b5a93d397a2ed34ab072ba0a39310cfd5799b3ae402d2b341a59dd8f",
+  "scope": "Pure specification validation only; no IPC, RC submission, database, live authorization or filesystem identity validation.",
+  "releaseGatesPassed": false
+}

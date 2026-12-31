@@ -1,0 +1,175 @@
+{
+  "specVersion": "0.4",
+  "startedAt": "2026-11-07T15:22:37.787Z",
+  "completedAt": "2026-11-07T15:22:38.713Z",
+  "acceptance": "AT-069",
+  "evidence": [
+    "M",
+    "L"
+  ],
+  "status": "passed",
+  "passed": 37,
+  "checks": [
+    {
+      "name": "strict TypeScript validation",
+      "status": "passed"
+    },
+    {
+      "name": "only specification preparation IPC is declared",
+      "status": "passed"
+    },
+    {
+      "name": "empty main-owned registry fails closed",
+      "status": "passed"
+    },
+    {
+      "name": "authorized main frame prepares specification only",
+      "status": "passed"
+    },
+    {
+      "name": "same request does not create a new run or change digest",
+      "status": "passed"
+    },
+    {
+      "name": "main snapshot is detached from publisher arrays and grants",
+      "status": "passed"
+    },
+    {
+      "name": "normalized output is immutable inside main process",
+      "status": "passed"
+    },
+    {
+      "name": "other window denied",
+      "status": "passed"
+    },
+    {
+      "name": "subframe with identical URL denied",
+      "status": "passed"
+    },
+    {
+      "name": "missing sender frame denied",
+      "status": "passed"
+    },
+    {
+      "name": "external navigation denied on registered frame",
+      "status": "passed"
+    },
+    {
+      "name": "sibling file denied on registered frame",
+      "status": "passed"
+    },
+    {
+      "name": "different file directory denied on registered frame",
+      "status": "passed"
+    },
+    {
+      "name": "extra query denied on registered frame",
+      "status": "passed"
+    },
+    {
+      "name": "invalid URL denied on registered frame",
+      "status": "passed"
+    },
+    {
+      "name": "blank document denied on registered frame",
+      "status": "passed"
+    },
+    {
+      "name": "hash routing retains document authorization",
+      "status": "passed"
+    },
+    {
+      "name": "destroyed window denied",
+      "status": "passed"
+    },
+    {
+      "name": "closed owner denied",
+      "status": "passed"
+    },
+    {
+      "name": "recreated window does not authorize stale webContents",
+      "status": "passed"
+    },
+    {
+      "name": "dev document uses exact URL not just origin",
+      "status": "passed"
+    },
+    {
+      "name": "malformed request denied: null",
+      "status": "passed"
+    },
+    {
+      "name": "malformed request denied: array",
+      "status": "passed"
+    },
+    {
+      "name": "malformed request denied: missing node",
+      "status": "passed"
+    },
+    {
+      "name": "malformed request denied: empty node",
+      "status": "passed"
+    },
+    {
+      "name": "malformed request denied: oversized node",
+      "status": "passed"
+    },
+    {
+      "name": "renderer context and scope injection denied",
+      "status": "passed"
+    },
+    {
+      "name": "renderer credentials denied without echo",
+      "status": "passed"
+    },
+    {
+      "name": "unknown remote node never falls back to desktop",
+      "status": "passed"
+    },
+    {
+      "name": "connection revision rotation invalidates old request",
+      "status": "passed"
+    },
+    {
+      "name": "credential rotation changes specification digest",
+      "status": "passed"
+    },
+    {
+      "name": "capability rotation changes specification digest",
+      "status": "passed"
+    },
+    {
+      "name": "unready node denied",
+      "status": "passed"
+    },
+    {
+      "name": "revoked scope is enforced immediately",
+      "status": "passed"
+    },
+    {
+      "name": "revoked node context fails closed",
+      "status": "passed"
+    },
+    {
+      "name": "unexpected internal exception is not exposed",
+      "status": "passed"
+    },
+    {
+      "name": "owner lookup failure is not exposed",
+      "status": "passed"
+    }
+  ],
+  "hashes": {
+    "electron/main/storage-workbench/copy-preparation.ts": "f82043d823aa921817a0cbc5451c61e4c1a3b44f797a1ef611f4c8426495329f",
+    "electron/common/storage-workbench/copy-spec.ts": "6780b5b772c76ee1ddcfb1c57ac39966c3c04ee58f78908a8e570a4791757bd0",
+    "electron/common/storage-workbench/ipc.ts": "4bf448cff6d4241408792abe3490c4b13a70eb24086935ed98702ce4f139bb85",
+    "electron/main/index.ts": "b200fc8609270060a708a7da90a3656ec9a05a1122d1b4e3095c536d497ef02d",
+    "electron/preload/index.ts": "94007386b430213977dac8853bded5b7182507655bb24380ca02d5fe704f2086",
+    "scripts/verify-copy-preparation.mjs": "95f8476378b75b3a2f7e7ec0c7bc7f45a95cf38c6878aac9cd7ac61191ff6242"
+  },
+  "nodeVersion": "v20.20.2",
+  "platform": "win32",
+  "typescriptVersion": "5.9.3",
+  "scope": "Main-process preparation service and mocked IPC sender contract. No live Electron security, persistent runs, approvals, audit, RC or trusted connection repository.",
+  "releaseGatesPassed": false
+}

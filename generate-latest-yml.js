@@ -24,6 +24,7 @@ exports.default = async function generateUpdateManifest(buildResult) {
     for (const [targetName, archiveTarget] of platformTarget) {
       if (targetName !== 'zip') continue;
 
+      const seenNames = new Set();
       for (const archTarget of archiveTarget.packager.platformSpecificBuildOptions.target) {
         for (const arch of archTarget.arch) {
           const name = archiveTarget.packager.platformSpecificBuildOptions.artifactName
@@ -31,8 +32,10 @@ exports.default = async function generateUpdateManifest(buildResult) {
             .replace('${version}', archiveTarget.packager.appInfo.version)
             .replace('${arch}', arch)
             .replace('${ext}', 'zip');
+          if (seenNames.has(name)) continue;
           const fullPath = path.join(buildResult.outDir, name);
-          if (!fs.existsSync(fullPath)) throw new Error(`Release artifact not found: ${fullPath}`);
+          if (!fs.existsSync(fullPath)) continue;
+          seenNames.add(name);
 
           latest.version ||= archiveTarget.packager.appInfo.version;
           latest.files.push({

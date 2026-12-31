@@ -88,9 +88,11 @@ export class Transfer {
 
     const dbDir = (() => {
       try {
-        return app.getPath('userData');
+        const resolved = app.getPath('userData');
+        if (!resolved) throw new Error('TRANSFER_DB_PATH_UNAVAILABLE');
+        return resolved;
       } catch {
-        return process.cwd();
+        throw new Error('TRANSFER_DB_PATH_UNAVAILABLE');
       }
     })();
     try {

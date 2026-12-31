@@ -1,0 +1,351 @@
+{
+  "prototypeVersion": "0.4",
+  "designDirection": "Single storage retains navigation + content. Dual storage contains two independent StorageViews, each owning its directory tree, content, search and navigation collapse.",
+  "fileId": "741930672666016",
+  "pageId": "3151:1",
+  "pageName": "BucketView · 双存储独立导航 v0.4",
+  "fileUrl": "cocraft://localhost/file/741930672666016?node_id=3120%3A1",
+  "artboardSize": {
+    "width": 1440,
+    "height": 960
+  },
+  "nativeClickWiring": false,
+  "nativeClickWiringReason": "Editable Ardot layers; full click flows are implemented in the companion HTML. No native Ardot click reactions were written.",
+  "companionUrl": "http://127.0.0.1:4320/",
+  "taskManagerUrl": "http://127.0.0.1:4320/#tasks",
+  "offlinePrototype": "preview.html",
+  "sceneCount": 15,
+  "productionCodeModified": false,
+  "productionCodeScope": "This UI prototype work only. Existing unrelated production changes in the workspace were preserved.",
+  "previousVersions": [
+    {
+      "prototypeVersion": "0.2",
+      "pageId": "3046:19",
+      "pageName": "BucketView · 文件浏览器延续版 v0.2",
+      "fileUrl": "cocraft://localhost/file/741930672666016?node_id=3046%3A19",
+      "preserved": true,
+      "artboards": [
+        {
+          "key": "browse",
+          "title": "01 · 文件浏览 · 延续现有布局",
+          "nodeId": "3106:1",
+          "x": 0,
+          "y": 0,
+          "screenshot": "exports/final/741930672666016/screenshot-3106_1-20261109_003958293.png"
+        },
+        {
+          "key": "compare",
+          "title": "02 · 按需打开目标面板",
+          "nodeId": "3107:1",
+          "x": 1580,
+          "y": 0,
+          "screenshot": "exports/final/741930672666016/screenshot-3107_1-20261109_003958293.png"
+        },
+        {
+          "key": "preflight",
+          "title": "03 · 复制预演与确认",
+          "nodeId": "3108:1",
+          "x": 3160,
+          "y": 0,
+          "screenshot": "exports/final/741930672666016/screenshot-3108_1-20261109_003958294.png"
+        },
+        {
+          "key": "transfers",
+          "title": "04 · 传输列表与运行详情",
+          "nodeId": "3109:1",
+          "x": 0,
+          "y": 1100,
+          "screenshot": "exports/final/741930672666016/screenshot-3109_1-20261109_003958294.png"
+        },
+        {
+          "key": "settings",
+          "title": "05 · 配置中心 · 连接管理",
+          "nodeId": "3110:1",
+          "x": 1580,
+          "y": 1100,
+          "screenshot": "exports/final/741930672666016/screenshot-3110_1-20261109_003958294.png"
+        },
+        {
+          "key": "mounts",
+          "title": "06 · 配置中心 · 挂载设置",
+          "nodeId": "3111:1",
+          "x": 3160,
+          "y": 1100,
+          "screenshot": "exports/final/741930672666016/screenshot-3111_1-20261109_003958294.png"
+        },
+        {
+          "key": "uncertain",
+          "title": "07 · 中断运行 · 待核对",
+          "nodeId": "3112:1",
+          "x": 0,
+          "y": 2200,
+          "screenshot": "exports/final/741930672666016/screenshot-3112_1-20261109_003958294.png"
+        }
+      ]
+    },
+    {
+      "prototypeVersion": "0.3",
+      "pageId": "3120:1",
+      "pageName": "BucketView · 导航与任务管理 v0.3",
+      "artboards": [
+        {
+          "key": "browse",
+          "title": "BV3-01 · 文件浏览 · 数据区内导航与内容",
+          "nodeId": "3141:1",
+          "x": 0,
+          "y": 0,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3141_1-20261109_112144471.png"
+        },
+        {
+          "key": "compare",
+          "title": "BV3-02 · 按需打开目标面板",
+          "nodeId": "3142:1",
+          "x": 1560,
+          "y": 0,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3142_1-20261109_112144471.png"
+        },
+        {
+          "key": "tasks",
+          "title": "BV3-03 · 任务管理器",
+          "nodeId": "3143:1",
+          "x": 3120,
+          "y": 0,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/3143_1-20261109_111713548.png"
+        },
+        {
+          "key": "task-edit",
+          "title": "BV3-04 · 源目标与传输参数",
+          "nodeId": "3144:1",
+          "x": 0,
+          "y": 1080,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3144_1-20261109_111713001.png"
+        },
+        {
+          "key": "task-preset",
+          "title": "BV3-05 · 保存预设模板",
+          "nodeId": "3145:1",
+          "x": 1560,
+          "y": 1080,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3145_1-20261109_111713001.png"
+        },
+        {
+          "key": "presets",
+          "title": "BV3-06 · 预设模板库",
+          "nodeId": "3146:1",
+          "x": 3120,
+          "y": 1080,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3146_1-20261109_111713002.png"
+        },
+        {
+          "key": "task-review",
+          "title": "BV3-07 · 任务预演与确认",
+          "nodeId": "3147:1",
+          "x": 0,
+          "y": 2160,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3147_1-20261109_111713002.png"
+        },
+        {
+          "key": "transfers",
+          "title": "BV3-08 · 传输列表与运行详情",
+          "nodeId": "3148:1",
+          "x": 1560,
+          "y": 2160,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3148_1-20261109_112144471.png"
+        },
+        {
+          "key": "settings",
+          "title": "BV3-09 · 配置中心 · 连接管理",
+          "nodeId": "3149:1",
+          "x": 3120,
+          "y": 2160,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3149_1-20261109_112144472.png"
+        },
+        {
+          "key": "navigation",
+          "title": "BV3-10 · 数据区目录树 · 多层展开与联动",
+          "nodeId": "3150:1",
+          "x": 0,
+          "y": 3240,
+          "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3150_1-20261109_112144472.png"
+        }
+      ]
+    }
+  ],
+  "artboards": [
+    {
+      "key": "browse",
+      "nodeId": "3153:1",
+      "x": 9420,
+      "y": 0,
+      "title": "BV4-01 · 文件浏览 · 数据区内导航与内容",
+      "screenshot": "exports/v04-independent-navigation/741930672666016/screenshot-3153_1-20261109_185629571.png"
+    },
+    {
+      "key": "compare",
+      "nodeId": "3152:1",
+      "x": 10980,
+      "y": 0,
+      "title": "BV4-02 · 双存储 · 各自导航与内容",
+      "screenshot": "exports/v04-independent-navigation/741930672666016/screenshot-3152_1-20261109_185629571.png"
+    },
+    {
+      "key": "compare-navigation",
+      "nodeId": "3154:1",
+      "x": 12540,
+      "y": 0,
+      "title": "BV4-03 · 双存储 · 独立多层目录",
+      "screenshot": "exports/v04-independent-navigation/741930672666016/screenshot-3154_1-20261109_190134066.png"
+    },
+    {
+      "key": "compare-target-hidden",
+      "nodeId": "3155:1",
+      "x": 9420,
+      "y": 1080,
+      "title": "BV4-04 · 双存储 · 仅收起目标导航",
+      "screenshot": "exports/v04-independent-navigation/741930672666016/screenshot-3155_1-20261109_185629572.png"
+    },
+    {
+      "key": "navigation",
+      "nodeId": "3156:1",
+      "x": 10980,
+      "y": 1080,
+      "title": "BV4-05 · 数据区目录树 · 多层展开与联动",
+      "screenshot": "exports/v04-independent-navigation/741930672666016/screenshot-3156_1-20261109_185629572.png"
+    },
+    {
+      "key": "tasks",
+      "nodeId": "3151:2",
+      "retainedFrom": "3143:1",
+      "x": 12540,
+      "y": 1080,
+      "title": "BV4-06 · 任务管理器",
+      "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/3143_1-20261109_111713548.png",
+      "screenshotProvenance": "Unchanged v0.3 artwork copied into v0.4; screenshot retained from the source artboard."
+    },
+    {
+      "key": "task-edit",
+      "nodeId": "3151:249",
+      "retainedFrom": "3144:1",
+      "x": 9420,
+      "y": 2160,
+      "title": "BV4-07 · 源目标与传输参数",
+      "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3144_1-20261109_111713001.png",
+      "screenshotProvenance": "Unchanged v0.3 artwork copied into v0.4; screenshot retained from the source artboard."
+    },
+    {
+      "key": "task-preset",
+      "nodeId": "3151:537",
+      "retainedFrom": "3145:1",
+      "x": 10980,
+      "y": 2160,
+      "title": "BV4-08 · 保存预设模板",
+      "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3145_1-20261109_111713001.png",
+      "screenshotProvenance": "Unchanged v0.3 artwork copied into v0.4; screenshot retained from the source artboard."
+    },
+    {
+      "key": "presets",
+      "nodeId": "3151:861",
+      "retainedFrom": "3146:1",
+      "x": 12540,
+      "y": 2160,
+      "title": "BV4-09 · 预设模板库",
+      "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3146_1-20261109_111713002.png",
+      "screenshotProvenance": "Unchanged v0.3 artwork copied into v0.4; screenshot retained from the source artboard."
+    },
+    {
+      "key": "task-review",
+      "nodeId": "3151:1072",
+      "retainedFrom": "3147:1",
+      "x": 9420,
+      "y": 3240,
+      "title": "BV4-10 · 任务预演与确认",
+      "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3147_1-20261109_111713002.png",
+      "screenshotProvenance": "Unchanged v0.3 artwork copied into v0.4; screenshot retained from the source artboard."
+    },
+    {
+      "key": "transfers",
+      "nodeId": "3151:1289",
+      "retainedFrom": "3148:1",
+      "x": 10980,
+      "y": 3240,
+      "title": "BV4-11 · 传输列表与运行详情",
+      "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3148_1-20261109_112144471.png",
+      "screenshotProvenance": "Unchanged v0.3 artwork copied into v0.4; screenshot retained from the source artboard."
+    },
+    {
+      "key": "settings",
+      "nodeId": "3151:2199",
+      "retainedFrom": "3149:1",
+      "x": 12540,
+      "y": 3240,
+      "title": "BV4-12 · 配置中心 · 连接管理",
+      "screenshot": "exports/v03-inner-navigation/ardot/741930672666016/screenshot-3149_1-20261109_112144472.png",
+      "screenshotProvenance": "Unchanged v0.3 artwork copied into v0.4; screenshot retained from the source artboard."
+    }
+  ],
+  "revision": "independent-navigation-per-storage-view",
+  "revisedAt": "2026-11-09T11:03:51.444Z",
+  "layout": {
+    "connectionSidebar": {
+      "width": 160,
+      "collapsedWidth": 60,
+      "containsDirectoryTree": false
+    },
+    "directoryPane": {
+      "singleStorageWidth": 224,
+      "dualStorageWidth": 176,
+      "parent": "Each StorageView inside the file data region",
+      "independentCollapse": true,
+      "sharedNavigationTabs": false
+    },
+    "contentPane": {
+      "parent": "The same StorageView as its directory navigation",
+      "scope": "Direct children of that side’s selected directory"
+    },
+    "storageTabs": "Above the inner directory/content split",
+    "dualStorage": {
+      "source": "Directory navigation + source contents",
+      "target": "Directory navigation + target contents",
+      "isolated": [
+        "path",
+        "expandedNodes",
+        "history",
+        "search",
+        "treeHidden"
+      ],
+      "shared": [
+        "comparison filters",
+        "copy direction and preflight bar"
+      ]
+    }
+  },
+  "navigationExampleUrl": "http://127.0.0.1:4320/#navigation",
+  "revisionHistory": [
+    {
+      "revision": "v0.3 initial tree-in-connection interpretation",
+      "pageId": "3120:1",
+      "superseded": true,
+      "reason": "User clarified that the tree belongs inside the existing file data view, not in the Connection sidebar.",
+      "replacedArtboardIds": [
+        "3126:1",
+        "3127:1",
+        "3135:1",
+        "3137:1",
+        "3138:1",
+        "3136:1",
+        "3132:1",
+        "3133:1",
+        "3139:1"
+      ]
+    },
+    {
+      "revision": "inner-data-navigation-correction",
+      "pageId": "3120:1",
+      "superseded": true,
+      "reason": "Dual storage must have one navigation tree per StorageView, not a shared tree with source/target navigation tabs."
+    }
+  ],
+  "compareUrl": "http://127.0.0.1:4320/#compare",
+  "independentNavigationUrl": "http://127.0.0.1:4320/#compare-navigation",
+  "targetNavigationHiddenUrl": "http://127.0.0.1:4320/#compare-target-hidden"
+}

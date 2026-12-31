@@ -7,26 +7,30 @@ export function isEncryptedSecret(value?: string | null): boolean {
 }
 
 export function encryptSecret(plain?: string | null): string {
-  if (!plain) return plain || '';
+  if (!plain) return '';
   if (isEncryptedSecret(plain)) return plain;
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('SECURE_STORAGE_UNAVAILABLE');
+  }
   try {
-    if (!safeStorage.isEncryptionAvailable()) return plain;
     const encrypted = safeStorage.encryptString(plain);
     return PREFIX + encrypted.toString('base64');
   } catch {
-    return plain;
+    throw new Error('SECURE_STORAGE_UNAVAILABLE');
   }
 }
 
 export function decryptSecret(value?: string | null): string {
-  if (!value) return value || '';
+  if (!value) return '';
   if (!isEncryptedSecret(value)) return value;
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw new Error('SECURE_STORAGE_UNAVAILABLE');
+  }
   try {
-    if (!safeStorage.isEncryptionAvailable()) return value;
     const raw = Buffer.from(value.slice(PREFIX.length), 'base64');
     return safeStorage.decryptString(raw);
   } catch {
-    return value;
+    throw new Error('SECURE_STORAGE_UNAVAILABLE');
   }
 }
 

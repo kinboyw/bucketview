@@ -1,0 +1,68 @@
+{
+  "specVersion": "0.5",
+  "startedAt": "2026-11-08T15:23:16.506Z",
+  "completedAt": "2026-11-08T15:23:16.765Z",
+  "status": "knownIssuesConfirmed",
+  "evidence": [
+    "S",
+    "M"
+  ],
+  "findings": [
+    {
+      "id": "DISCOVERY-NATIVE-FAILURE",
+      "status": "reproduced",
+      "summary": "Native discovery and command failure are returned as a successful empty list"
+    },
+    {
+      "id": "DISCOVERY-LOCALIZED-OUTPUT",
+      "status": "reproduced",
+      "summary": "The net use parser misses a synthetic disconnected drive with a Chinese status"
+    },
+    {
+      "id": "DISCOVERY-EXTERNAL-COMMAND",
+      "status": "reproduced",
+      "summary": "A successful native bitmask still invokes an external command"
+    },
+    {
+      "id": "DISCOVERY-WRAPPER-ERROR",
+      "status": "reproduced",
+      "summary": "The shared discovery wrapper discards the provider error"
+    },
+    {
+      "id": "DISCOVERY-ROOT-PROBING",
+      "status": "reproduced",
+      "summary": "The preload method probes 26 filesystem roots and treats inaccessible roots as candidate letters"
+    },
+    {
+      "id": "MOUNT-UNCONDITIONAL-REPAIR",
+      "status": "reproduced",
+      "summary": "The ghost-drive helper requests mapping removal without an ownership or accessibility check"
+    },
+    {
+      "id": "MOUNT-PROCESS-NAME",
+      "status": "reproduced",
+      "summary": "An unrelated process with an rclone executable name passes the ownership predicate"
+    },
+    {
+      "id": "MOUNT-POSIX-PID",
+      "status": "reproduced",
+      "summary": "The POSIX stale-process path requests termination when ownership verification is false"
+    },
+    {
+      "id": "RC-MALFORMED-SUCCESS",
+      "status": "reproduced",
+      "summary": "The RC error predicate accepts HTTP 200 with malformed JSON as no error"
+    }
+  ],
+  "hashes": {
+    "electron/preload/drivelist/win32.ts": "8d68d7d325bd43e9133a02d766b874af11363e59c4b508aedba508e5ffd95bb7",
+    "electron/preload/drivelist/index.ts": "e4e63390c97c1ace78923fc4ffb2ed8a65bb3230634c94601ce750145d138a20",
+    "electron/preload/index.ts": "94007386b430213977dac8853bded5b7182507655bb24380ca02d5fe704f2086",
+    "electron/preload/storage/fuse.ts": "05e03b55dbabf73c23df116b867cc5a2b170088fe87b82bbf2b6c281b7e14cf7",
+    "scripts/audit-platform-reliability.mjs": "22fdb3e4137a0f47da369808d29a8fc5b16ce3ab486a43e6fb536235a029e745"
+  },
+  "nodeVersion": "v20.20.2",
+  "typescriptVersion": "5.9.3",
+  "scope": "Reproductions of existing code using synthetic dependencies only. No live platform, mount, cache, remote server or credential validation.",
+  "releaseGatesPassed": false
+}

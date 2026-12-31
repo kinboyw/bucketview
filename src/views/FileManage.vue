@@ -1,21 +1,8 @@
 <template>
   <div
     class="file-page"
-    id="drop-area"
     :style="{ '--theme-color': activeConnectionColor }"
-    @dragenter="handleDragEnter"
-    @dragleave="handleDragLeave"
-    @dragover="handleDragOver"
-    @drop="handleDrop"
   >
-    <!-- 拖拽覆盖层 -->
-    <div v-if="dragOverState.active && !isInVirtualBucketList" class="drag-overlay">
-      <div class="drag-overlay-content">
-        <CloudUploadOutlined style="font-size: 48px; color: #1890ff" />
-        <p>释放以上传文件到当前目录</p>
-      </div>
-    </div>
-
     <div class="app-layout">
       <!-- 左侧 Hotbar -->
       <div
@@ -103,25 +90,33 @@
           v-if="activeTabConnectionIds.length > 0"
           ref="storageTabsRef"
           class="storage-tabs"
+          role="tablist"
+          aria-label="源存储标签页"
           @wheel="handleStorageTabsWheel"
           @mousemove="handleStorageTabsMouseMove"
           @mouseleave="handleStorageTabsMouseLeave"
         >
           <div
-            v-for="tabId in activeTabConnectionIds"
-            :key="tabId"
-            :class="['storage-tab', { 'tab-active': activeConnectionId === tabId }]"
-            :style="{ '--tab-color': getConnectionColor(tabId) }"
-            @click="handleTabChange(tabId)"
-            @contextmenu.prevent.stop="handleTabContextMenu($event, tabId)"
+            v-for="tab in sourceTabs"
+            :key="tab.tabId"
+            role="tab"
+            tabindex="0"
+            :aria-label="getSourceTabTitle(tab.tabId)"
+            :aria-selected="activeSourceTabId === tab.tabId"
+            :class="['storage-tab', { 'tab-active': activeSourceTabId === tab.tabId }]"
+            :style="{ '--tab-color': getConnectionColor(tab.label) }"
+            @click="handleTabChange(tab.tabId)"
+            @keydown.enter="handleTabChange(tab.tabId)"
+            @keydown.space.prevent="handleTabChange(tab.tabId)"
+            @contextmenu.prevent.stop="handleTabContextMenu($event, tab.tabId)"
           >
-            <span class="tab-badge" :style="{ backgroundColor: getConnectionColor(tabId), color: getConnectionTextColor(getConnectionColor(tabId)), opacity: activeConnectionId === tabId ? 1 : 0.6 }">
-              {{ generateIconText(tabId) }}
+            <span class="tab-badge" :style="{ backgroundColor: getConnectionColor(tab.label), color: getConnectionTextColor(getConnectionColor(tab.label)), opacity: activeSourceTabId === tab.tabId ? 1 : 0.6 }">
+              {{ generateIconText(tab.label) }}
             </span>
-            <a-tooltip :title="tabId" placement="bottom" :mouseEnterDelay="0.35">
-              <span class="tab-name">{{ tabId }}</span>
+            <a-tooltip :title="getSourceTabTitle(tab.tabId)" placement="bottom" :mouseEnterDelay="0.35">
+              <span class="tab-name">{{ tab.label }} · {{ getSourceTabDirectory(tab.tabId) }}</span>
             </a-tooltip>
-            <close-outlined class="tab-close-icon" @click.stop="handleCloseTab(tabId)" />
+            <close-outlined class="tab-close-icon" @click.stop="handleCloseTab(tab.tabId)" />
           </div>
         </div>
 
@@ -135,16 +130,43 @@
           </a-button>
         </a-empty>
 
-        <a-empty v-else-if="activeTabConnectionIds.length === 0" class="welcome-empty">
+        <a-empty v-else-if="activeTabConnectionIds.length === 0 && !targetPane" class="welcome-empty">
           <template #description>
             <span class="welcome-title">已连接</span>
             <span class="welcome-desc">请从左侧栏点击存储配置以打开标签页</span>
           </template>
         </a-empty>
 
-        <template v-if="connections.length > 0 && activeTabConnectionIds.length > 0">
-        <div class="file-panel">
+        <template v-if="connections.length > 0 && (activeTabConnectionIds.length > 0 || targetPane)">
+        <div class="workbench-heading">
+          <div class="source-heading"><strong>源</strong><span>{{ activeConnectionId }}</span><small>顶部标签仅切换源</small></div>
+          <div class="target-heading">
+            <strong>目标</strong>
+            <a-select aria-label="选择目标存储" :value="targetConnectionId || undefined" placeholder="选择目标存储（双栏）"
+              :options="connections.map(connection => ({ value: connection.id, label: connection.id }))" @change="selectTargetConnection" />
+            <a-button v-if="targetPane" aria-label="关闭目标视图" @click="closeTargetView"><CloseOutlined /></a-button>
+          </div>
+        </div>
+        <div class="workbench-panes" :class="{ 'dual-workbench': !!targetPane }">
+        <StorageView v-if="activePaneId" id="drop-area" :pane-id="activePaneId" side="source" @focus="focusSourceView"
+          @dragenter="handleDragEnter" @dragleave="handleDragLeave" @dragover="handleDragOver" @drop="handleDrop">
+          <template #navigation>
+          <DirectoryNavigation v-if="directoryPane && !directoryPane.treeHidden" :key="activePaneId"
+            :pane-id="activePaneId" :rows="directoryNavigationRows"
+            @toggle="toggleDirectoryNode" @expand="expandDirectoryNode" @collapse="collapseDirectoryNode"
+            @navigate="navigateDirectoryNode" @more="loadMoreDirectories" @retry="retryDirectoryNode" @refresh="refreshDirectoryNavigation" />
+          </template>
+          <div v-if="dragOverState.active && !isInVirtualBucketList" class="drag-overlay">
+            <div class="drag-overlay-content">
+              <CloudUploadOutlined style="font-size: 48px; color: #1890ff" />
+              <p>释放以上传文件到当前目录</p>
+            </div>
+          </div>
           <div class="toolbar">
+              <a-button class="icon-btn" :title="directoryPane?.treeHidden ? '显示目录导航' : '隐藏目录导航'"
+                :aria-label="directoryPane?.treeHidden ? '显示目录导航' : '隐藏目录导航'" @click="toggleDirectoryNavigation">
+                <MenuUnfoldOutlined v-if="directoryPane?.treeHidden" /><MenuFoldOutlined v-else />
+              </a-button>
               <div class="toolbar-search">
                 <a-input
                   v-model:value="tableState.searchKeyword"
@@ -241,6 +263,8 @@
             </div>
 
             <ObjectTable
+              :compact="!!targetPane"
+              :key="activePaneId"
               :data-source="filteredSource"
               :loading="tableState.loading"
               :selected-row-keys="tableState.selectedRowKeys"
@@ -249,6 +273,14 @@
               :list-loading-more="listLoadingMore"
               :list-loaded-pages="listLoadedPages"
               :next-continuation-token="tableState.nextContinuationToken"
+              :list-status="fileListWindow.status"
+              :list-error="fileListWindow.errorCode"
+              :has-previous-page="!!previousFileCursor(fileListWindow)"
+              :window-start-page="fileListWindow.pages[0]?.index || 0"
+              :selected-outside-window="selectedOutsideWindow"
+              :cached-row-count="tableSource.length"
+              :search-keyword="tableState.searchKeyword"
+              :initial-scroll-top="listScrollTop"
               :endpoint="activeConnectionEndpoint"
               :scope="activeConnectionScope"
               :mount-status="currentBucketMountStatus"
@@ -257,7 +289,6 @@
               :vfs-failed-files="vfsFailedFiles"
               v-model:page-current="paginationState.current"
               v-model:page-size="paginationState.pageSize"
-              @update:selected-row-keys="(keys) => { tableState.selectedRowKeys = keys as any; }"
               @selection-change="handleFileTableRowSelection"
               @row-select="handleFileTableRowSelect"
               @row-click="handleRowClick"
@@ -272,11 +303,20 @@
               @sign="handleStorageSignObject"
               @delete="handleStorageDeleteObjects"
               @cancel-load="cancelBackgroundListLoad"
+              @load-more="requestFileListPage('next')"
+              @load-previous="requestFileListPage('previous')"
+              @restart-list="handleStorageListObjects('', false, true)"
+              @retry-list="requestFileListPage(fileListWindow.retryDirection || 'reset')"
+              @clear-selection="applySelection([])"
+              @scroll-change="listScrollTop = $event"
               @page-change="handlePaginationChange"
               @page-size-change="handlePaginationSizeChange"
             />
 
-          </div>
+        </StorageView>
+        <div v-else class="empty-source">请从 Connection 栏选择源存储。目标视图保持不变。</div>
+        <TargetStorageView v-if="targetPane" :key="targetPane.paneId" :pane="targetPane" />
+        </div>
 
             <!-- 右键菜单 -->
         <div
@@ -592,6 +632,9 @@
       class="context-menu"
       :style="{ top: `${tabContextMenu.y}px`, left: `${tabContextMenu.x}px` }"
     >
+      <div class="context-menu-item" @click="handleTabMenuNew(); hideTabContextMenu()">
+        <PlusOutlined /> 在新标签页打开
+      </div>
       <div class="context-menu-item" @click="handleTabMenuClose(); hideTabContextMenu()">
         <CloseOutlined /> 关闭
       </div>
@@ -618,6 +661,9 @@
       <div class="context-menu-item" v-if="hotbarContextMenu.conn && !activeTabConnectionIds.includes(hotbarContextMenu.conn.id)" @click="handleHotbarClick(hotbarContextMenu.conn.id); hideHotbarContextMenu()">
         <SwapOutlined /> 连接
       </div>
+      <div class="context-menu-item" v-if="hotbarContextMenu.conn" @click="configStore.openNewTab(hotbarContextMenu.conn.id); hideHotbarContextMenu()">
+        <PlusOutlined /> 在新标签页打开
+      </div>
       <div class="context-menu-item" @click="handleHotbarMenuEdit(hotbarContextMenu.conn); hideHotbarContextMenu()">
         <EditOutlined /> 编辑
       </div>
@@ -627,7 +673,7 @@
       <div class="context-menu-item" @click="handleHotbarMenuMount(hotbarContextMenu.conn); hideHotbarContextMenu()" v-if="hasMounts(hotbarContextMenu.conn)">
         <LinkOutlined /> 挂载
       </div>
-      <div class="context-menu-item" v-if="hotbarContextMenu.conn && activeTabConnectionIds.includes(hotbarContextMenu.conn.id)" @click="handleCloseTab(hotbarContextMenu.conn.id); hideHotbarContextMenu()">
+      <div class="context-menu-item" v-if="hotbarContextMenu.conn && activeTabConnectionIds.includes(hotbarContextMenu.conn.id)" @click="handleCloseConnection(hotbarContextMenu.conn.id); hideHotbarContextMenu()">
         <CloseOutlined /> 关闭连接
       </div>
     </div>
@@ -635,7 +681,7 @@
 </template>
 
 <script lang="ts">
-import { defineAsyncComponent, defineComponent, reactive, computed, onMounted, onUnmounted, watch, ref, shallowRef, triggerRef, createVNode, nextTick, toRaw } from 'vue';
+import { defineAsyncComponent, defineComponent, reactive, computed, onMounted, onUnmounted, watch, ref, shallowRef, triggerRef, createVNode, nextTick, toRaw, markRaw } from 'vue';
 import { AutoComplete, Modal, notification, theme } from 'ant-design-vue';
 import {
   ArrowUpOutlined,
@@ -705,6 +751,8 @@ import {
 import StringUtil from '../common/stringUtil';
 import { v4 as uuidv4 } from 'uuid';
 import { defaultStorage, useConfigStore } from '../store/config';
+import { useWorkspaceStore } from '../store/workspace';
+import type { BrowserSnapshot } from '../store/workspace';
 import { sortObjectInfos } from '../common/object-list';
 import { useSettingStore } from '../store/setting';
 import { useTransferStore, TransferInfo } from '../store/transfer';
@@ -716,6 +764,13 @@ import ConfigDrawer from './ConfigDrawer.vue';
 import SettingsCenter from './settings/SettingsCenter.vue';
 import TransferDrawer from './TransferDrawer.vue';
 import ObjectTable from './ObjectTable.vue';
+import DirectoryNavigation from './DirectoryNavigation.vue';
+import StorageView from './StorageView.vue';
+import TargetStorageView from './TargetStorageView.vue';
+import { setDirectoryRoot, resetDirectoryTree, directoryNodeId, directoryRows, revealDirectoryLocation, beginDirectoryRequest, applyDirectoryPage, failDirectoryRequest, cancelDirectoryRequests, DIRECTORY_PAGE_SIZE } from '../common/directory-navigation';
+import type { DirectoryLocation, DirectoryViewRow } from '../common/directory-navigation';
+import { createFileListWindow, beginFilePage, applyFilePage, failFilePage, cancelFilePage, fileListRows, nextFileCursor, previousFileCursor, fileEntryKey, FILE_LIST_PAGE_SIZE, FILE_SELECTION_LIMIT } from '../common/file-list-window';
+import type { FilePageDirection } from '../common/file-list-window';
 import AuditLogModal from './AuditLogModal.vue';
 
 const VideoPlayer = defineAsyncComponent(() => import('./VideoPlayer.vue'));
@@ -800,6 +855,9 @@ export default defineComponent({
     SettingsCenter,
     TransferDrawer,
     ObjectTable,
+    DirectoryNavigation,
+    StorageView,
+    TargetStorageView,
     AuditLogModal,
     VideoPlayer,
     TextEditor,
@@ -819,6 +877,21 @@ export default defineComponent({
   },
   setup() {
     const configStore = useConfigStore();
+    const workspaceStore = useWorkspaceStore();
+    const sourceTabs = computed(() => workspaceStore.session.sourceTabs);
+    const sourceTabIds = computed(() => sourceTabs.value.map(tab => tab.tabId));
+    const activeSourceTabId = computed(() => workspaceStore.session.activeSourceTabId);
+    const activePaneId = computed(() => workspaceStore.session.activeSourceTab?.paneId || '');
+    const targetPane = computed(() => workspaceStore.session.targetPaneId ? workspaceStore.session.panes[workspaceStore.session.targetPaneId] : undefined);
+    const targetConnectionId = computed(() => targetPane.value?.endpointRef.kind === 'connection' ? targetPane.value.endpointRef.connectionId : '');
+    const selectTargetConnection = (connectionId: string) => {
+      if (connectionId === targetConnectionId.value) return;
+      if (configStore.enabledConnections.some(connection => connection.id === connectionId)) {
+        workspaceStore.session.setTarget({ kind: 'connection', connectionId });
+      }
+    };
+    const closeTargetView = () => workspaceStore.session.closeTarget();
+    const focusSourceView = () => { workspaceStore.session.focusedSide = 'source'; };
     const settingStore = useSettingStore();
     const { token: designToken } = theme.useToken();
     const transferStore = useTransferStore();
@@ -904,8 +977,12 @@ export default defineComponent({
       configStore.connections = configStore.connections.filter((conn) => !conn.temporary || openIds.has(conn.id));
     };
 
-    const handleCloseTab = (connectionId?: string) => {
-      if (!connectionId) return;
+    const handleCloseTab = (tabId?: string) => {
+      if (!tabId) return;
+      workspaceStore.session.closeSourceTab(tabId);
+      discardClosedTemporaryConnections();
+    };
+    const handleCloseConnection = (connectionId: string) => {
       configStore.closeTab(connectionId);
       discardClosedTemporaryConnections();
     };
@@ -953,20 +1030,17 @@ export default defineComponent({
       tabContextMenu.tabId = '';
     };
 
-    const tabContextIndex = computed(() => activeTabConnectionIds.value.indexOf(tabContextMenu.tabId));
+    const tabContextIndex = computed(() => sourceTabIds.value.indexOf(tabContextMenu.tabId));
     const canCloseTabLeft = computed(() => tabContextIndex.value > 0);
-    const canCloseTabRight = computed(() => tabContextIndex.value >= 0 && tabContextIndex.value < activeTabConnectionIds.value.length - 1);
+    const canCloseTabRight = computed(() => tabContextIndex.value >= 0 && tabContextIndex.value < sourceTabIds.value.length - 1);
 
     const replaceOpenTabs = (nextTabs: string[], preferredActiveId?: string, fallbackIndex: number = 0) => {
-      configStore.activeTabConnectionIds = [...nextTabs];
-      if (nextTabs.length === 0) {
-        configStore.activeConnectionId = '';
-      } else if (preferredActiveId && nextTabs.includes(preferredActiveId)) {
-        configStore.activeConnectionId = preferredActiveId;
-      } else if (!nextTabs.includes(configStore.activeConnectionId)) {
-        const nextIndex = Math.min(Math.max(fallbackIndex, 0), nextTabs.length - 1);
-        configStore.activeConnectionId = nextTabs[nextIndex];
+      for (const tab of [...workspaceStore.session.sourceTabs]) {
+        if (!nextTabs.includes(tab.tabId)) workspaceStore.session.closeSourceTab(tab.tabId);
       }
+      const selected = preferredActiveId && nextTabs.includes(preferredActiveId)
+        ? preferredActiveId : nextTabs[Math.min(Math.max(fallbackIndex, 0), nextTabs.length - 1)];
+      if (selected) workspaceStore.session.activateSourceTab(selected);
       discardClosedTemporaryConnections();
     };
 
@@ -1056,8 +1130,13 @@ export default defineComponent({
       });
     };
 
+    const handleTabMenuNew = () => {
+      const tab = sourceTabs.value.find(candidate => candidate.tabId === tabContextMenu.tabId);
+      if (tab?.endpointRef.kind === 'connection') configStore.openNewTab(tab.endpointRef.connectionId);
+    };
+
     const handleTabMenuClose = () => {
-      const tabs = [...activeTabConnectionIds.value];
+      const tabs = [...sourceTabIds.value];
       const index = tabs.indexOf(tabContextMenu.tabId);
       if (index < 0) return;
       const nextTabs = tabs.filter(id => id !== tabContextMenu.tabId);
@@ -1067,14 +1146,14 @@ export default defineComponent({
     const handleTabMenuCloseLeft = () => {
       const index = tabContextIndex.value;
       if (index <= 0) return;
-      const nextTabs = activeTabConnectionIds.value.slice(index);
+      const nextTabs = sourceTabIds.value.slice(index);
       replaceOpenTabs(nextTabs, tabContextMenu.tabId, 0);
     };
 
     const handleTabMenuCloseRight = () => {
       const index = tabContextIndex.value;
       if (index < 0) return;
-      const nextTabs = activeTabConnectionIds.value.slice(0, index + 1);
+      const nextTabs = sourceTabIds.value.slice(0, index + 1);
       replaceOpenTabs(nextTabs, tabContextMenu.tabId, index);
     };
 
@@ -1224,7 +1303,7 @@ export default defineComponent({
       // connection 指定了 bucket 则始终用该 bucket
       if (conn.bucket) return conn.bucket;
       // 否则从 activeBucketMap 取用户动态选择的 bucket
-      return activeBucketMap[conn.id] || '';
+      return activeBucketMap[activePaneId.value] || '';
     });
 
     // 当前 tab 的活动 pathPrefix：connection 指定且 bucket 也指定时使用 connection.pathPrefix
@@ -1271,30 +1350,10 @@ export default defineComponent({
 
     }, { immediate: true });
 
-    // connection 的 bucket/pathPrefix 变化时刷新列表视图
-    const activeBucketPrefixKey = computed(() => {
-      const conn = activeConnection.value;
-      if (!conn) return '';
-      // Include connection id so identical bucket names on different tabs do not collide.
-      return `${conn.id}|${conn.bucket || ''}|${conn.pathPrefix || ''}`;
-    });
+
     let switchingTab = false;
 
-    watch(activeBucketPrefixKey, (nextKey, prevKey) => {
-      if (switchingTab) return;
-      if (!nextKey || !prevKey) return;
-      // Only react when the same connection's configured bucket/prefix changed.
-      // Tab switches change the connection id segment and must not force a root reload.
-      const nextConnId = nextKey.split('|')[0];
-      const prevConnId = prevKey.split('|')[0];
-      if (!nextConnId || nextConnId !== prevConnId) return;
-      // bucket/prefix 变了，重置导航并刷新
-      if (activeConnectionId.value) {
-        activeBucketMap[activeConnectionId.value] = '';
-        applyStorageContext();
-        handleStorageListObjects('/', true);
-      }
-    });
+
 
     // Debounced silent refresh after tab restore — cancel if user keeps switching.
     let tabSilentRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1302,7 +1361,7 @@ export default defineComponent({
     const TAB_SILENT_REFRESH_DELAY_MS = 700;
     const TAB_SILENT_REFRESH_MIN_AGE_MS = 3000;
     const scheduleTabSilentRefresh = (
-      connectionId: string,
+      paneId: string,
       directory: string,
       opts?: { bucket?: string; pathPrefix?: string },
     ) => {
@@ -1319,7 +1378,7 @@ export default defineComponent({
         if (token !== tabSilentRefreshToken) return;
         // Drop work when the window is hidden; next visible restore can refresh later.
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-        if (activeConnectionId.value !== connectionId) return;
+        if (activePaneId.value !== paneId) return;
         if ((activeBucket.value || '') !== expectedBucket) return;
         if ((activePathPrefix.value || '') !== expectedPathPrefix) return;
         if (StringUtil.trim(tableState.currentDirectory || '', '/') !== expectedDirectory) return;
@@ -1329,67 +1388,83 @@ export default defineComponent({
       }, TAB_SILENT_REFRESH_DELAY_MS);
     };
 
-    watch(activeConnectionId, (connectionId, oldConnectionId) => {
-      if (!connectionId || connectionId === oldConnectionId) return;
-      // Drop in-flight progressive list from the previous tab so it cannot paint into the new tab.
+    const restorePaneSession = (paneId: string, oldPaneId: string = '') => {
+      switchingTab = true;
+      cancelDirectoryLoading();
       listRequestId += 1;
       try { listAbortController?.abort(); } catch {}
       listAbortController = null;
       listLoadingMore.value = false;
       tableState.refreshing = false;
-      if (tabSilentRefreshTimer) {
-        clearTimeout(tabSilentRefreshTimer);
-        tabSilentRefreshTimer = null;
-      }
+      if (tabSilentRefreshTimer) clearTimeout(tabSilentRefreshTimer);
+      tabSilentRefreshTimer = null;
       tabSilentRefreshToken += 1;
-
-      if (oldConnectionId) {
-        saveNavHistory(oldConnectionId);
-        bucketDirectoryMap[oldConnectionId] = tableState.currentDirectory || '/';
-        bucketStateMap[oldConnectionId] = {
-          tableSource: tableSource.value,
-          currentDirectory: tableState.currentDirectory,
-          searchDirectory: tableState.searchDirectory,
-          breadcrumbDirectory: tableState.breadcrumbDirectory.slice(),
-          searchKeyword: tableState.searchKeyword,
-          nextContinuationToken: tableState.nextContinuationToken,
-          paginationCurrent: paginationState.current,
-          cachedAt: Date.now(),
-        } as any;
-      }
-      const conn = configStore.getConnectionById(connectionId);
-      if (!conn) return;
-
-      const cached = bucketStateMap[connectionId] as any;
-      restoreNavHistory(connectionId);
-      // Ensure S3 client/target follows the tab before any restore paint or silent refresh.
-      try { applyStorageContext(); } catch (e) { console.error('[STORAGE] tab switch applyStorageContext failed:', e); }
+      if (searchFilterTimer) clearTimeout(searchFilterTimer);
+      searchFilterTimer = null;
+      if (tableRefreshTimer) clearTimeout(tableRefreshTimer);
+      tableRefreshTimer = null;
+      lastClickAnchor.value = null;
+      breadcrumbEditing.value = false;
+      pathHistoryVisible.value = false;
+      closeAllNavPopups();
+      hideContextMenu();
+      const previousPane = oldPaneId ? workspaceStore.session.panes[oldPaneId] : undefined;
+      cancelFilePage(fileListWindow.value);
+      if (previousPane) previousPane.browserState = captureBrowserSnapshot(activeBucketMap[oldPaneId] || '');
+      const pane = paneId ? workspaceStore.session.panes[paneId] : undefined;
+      const cached = pane?.browserState;
+      navHistory.splice(0, navHistory.length, ...(cached?.history || []));
+      navIndex.value = cached?.historyIndex ?? -1;
       if (cached) {
-        setTableSource(cached.tableSource || []);
+        fileListWindow.value = cached.listWindow;
+        activeBucketMap[paneId] = cached.bucket;
+        applyStorageContext();
+        setTableSource(cached.tableSource);
         tableState.currentDirectory = cached.currentDirectory;
         tableState.searchDirectory = cached.searchDirectory;
-        tableState.breadcrumbDirectory = [...(cached.breadcrumbDirectory || [])];
+        tableState.breadcrumbDirectory = [...cached.breadcrumbDirectory];
         tableState.searchKeyword = cached.searchKeyword;
+        listFilterKeyword.value = cached.searchKeyword.trim().toLowerCase();
         tableState.nextContinuationToken = cached.nextContinuationToken;
         paginationState.current = cached.paginationCurrent;
-        tableState.selectedRowKeys = [];
-        tableState.selectedRows = [];
+        paginationState.pageSize = Math.max(1, Math.min(100, cached.paginationPageSize || 20));
+        listLoadedPages.value = cached.listLoadedPages;
+        listScrollTop.value = cached.listScrollTop;
+        tableState.selectedRowKeys = [...cached.selectedRowKeys];
+        tableState.selectedRows = cached.tableSource.filter(row => cached.selectedRowKeys.includes(fileEntryKey(row)));
         tableState.loading = false;
-        listLoadingMore.value = false;
-        const age = Date.now() - (cached.cachedAt || 0);
-        if (age > TAB_SILENT_REFRESH_MIN_AGE_MS) {
-          scheduleTabSilentRefresh(connectionId, cached.currentDirectory || '', {
-            bucket: activeBucket.value || '',
-            pathPrefix: activePathPrefix.value || '',
+        if (Date.now() - cached.cachedAt > TAB_SILENT_REFRESH_MIN_AGE_MS && cached.listWindow.pages.length === 1
+          && cached.listWindow.pages[0].index === 0 && !cached.nextContinuationToken && !cached.selectedRowKeys.length && !cached.listWindow.errorCode) {
+          scheduleTabSilentRefresh(paneId, cached.currentDirectory || '', {
+            bucket: activeBucket.value || '', pathPrefix: activePathPrefix.value || '',
           });
         }
-      } else {
-        const dir = bucketDirectoryMap[connectionId] || '/';
+      } else if (pane) {
+        listFilterKeyword.value = '';
+        applyStorageContext();
         paginationState.current = 1;
-        handleStorageListObjects(dir, true);
+        paginationState.pageSize = Math.max(1, Math.min(100, settingStore.defaultPageSize || 20));
+        handleStorageListObjects('/', true);
+      } else {
+        setTableSource([]);
+        fileListWindow.value = createFileListWindow<ObjectInfo>();
+        tableState.currentDirectory = '';
+        tableState.searchDirectory = '/';
+        tableState.breadcrumbDirectory = [];
+        tableState.searchKeyword = '';
+        tableState.selectedRowKeys = [];
+        tableState.selectedRows = [];
+        tableState.nextContinuationToken = null;
+        tableState.loading = false;
+        listFilterKeyword.value = '';
       }
+      for (const closedPaneId of Object.keys(activeBucketMap)) {
+        if (!workspaceStore.session.panes[closedPaneId]) delete activeBucketMap[closedPaneId];
+      }
+      refreshPathHistorySuggestions();
       nextTick(() => { switchingTab = false; });
-    });
+    };
+    watch(activePaneId, restorePaneSession, { flush: 'sync' });
 
     // 当前连接启用的挂载目标
     const activeMountTargets = computed(() => {
@@ -1684,6 +1759,11 @@ export default defineComponent({
     const COMPACT_DIRECTORY_MAX_ITEMS = 40;
     const COMPACT_CONCURRENCY = 3;
     const directoryCompactCache = new Map<string, ObjectInfo>();
+    const cacheCompactedDirectory = (key: string, entry: ObjectInfo) => {
+      directoryCompactCache.delete(key);
+      directoryCompactCache.set(key, entry);
+      while (directoryCompactCache.size > 1000) directoryCompactCache.delete(directoryCompactCache.keys().next().value!);
+    };
 
     const shouldCompactDirectories = () => {
       if (isInVirtualBucketList.value) return false;
@@ -1691,11 +1771,14 @@ export default defineComponent({
     };
 
     const compactCacheKey = (objectName: string) => {
-      return `${activeConnectionId.value || ''}|${activeBucket.value || ''}|${objectName}`;
+      return `${activePaneId.value}|${activeBucket.value || ''}|${activePathPrefix.value || ''}|${objectName}`;
     };
 
-    const compactSingleDirectoryChain = async (dir: ObjectInfo): Promise<ObjectInfo> => {
-      if (dir.name && dir.name.includes('/')) return dir;
+    const compactSingleDirectoryChain = async (dir: ObjectInfo, owner: { paneId: string; generation: number | undefined;
+      target: { connectionId: string; bucket: string; pathPrefix: string } }): Promise<ObjectInfo> => {
+      const isCurrentOwner = () => activePaneId.value === owner.paneId
+        && workspaceStore.session.panes[owner.paneId]?.listGeneration === owner.generation;
+      if (!isCurrentOwner() || (dir.name && dir.name.includes('/'))) return dir;
       const cacheKey = compactCacheKey(dir.objectName);
       const cached = directoryCompactCache.get(cacheKey);
       if (cached) {
@@ -1705,7 +1788,9 @@ export default defineComponent({
       const nameParts = [dir.name];
       const visited = new Set([cursor]);
       for (let depth = 0; depth < COMPACT_DIRECTORY_MAX_DEPTH; depth++) {
-        const resp = await storage.listObjects(defaultStorage, cursor, '');
+        if (!isCurrentOwner()) return dir;
+        const resp = await storage.listObjects(defaultStorage, cursor, '', { target: owner.target, pageSize: DIRECTORY_PAGE_SIZE });
+        if (!isCurrentOwner()) return dir;
         if (!resp.success || resp.nextContinuationToken) break;
         const children = resp.objectInfos;
         if (children.length !== 1 || children[0].type !== 'directory') break;
@@ -1716,7 +1801,7 @@ export default defineComponent({
         cursor = nextDir.objectName;
       }
       if (cursor === dir.objectName) {
-        directoryCompactCache.set(cacheKey, dir);
+        cacheCompactedDirectory(cacheKey, dir);
         return dir;
       }
       const compacted = {
@@ -1725,8 +1810,8 @@ export default defineComponent({
         objectName: cursor,
         type: 'directory' as const,
       };
-      directoryCompactCache.set(cacheKey, compacted);
-      directoryCompactCache.set(compactCacheKey(cursor), compacted);
+      cacheCompactedDirectory(cacheKey, compacted);
+      cacheCompactedDirectory(compactCacheKey(cursor), compacted);
       return compacted;
     };
 
@@ -1748,10 +1833,12 @@ export default defineComponent({
       if (!shouldCompactDirectories()) return objectInfos;
       const directories = objectInfos.filter(item => item.type === 'directory');
       if (directories.length === 0 || directories.length > COMPACT_DIRECTORY_MAX_ITEMS) return objectInfos;
+      const owner = { paneId: activePaneId.value, generation: workspaceStore.session.activeSourcePane?.listGeneration,
+        target: { connectionId: activeConnectionId.value, bucket: activeBucket.value, pathPrefix: activePathPrefix.value } };
       const needProbe = directories.filter(d => d.name && !d.name.includes('/'));
       if (needProbe.length === 0) return objectInfos;
       const probed = await mapWithConcurrency(needProbe, COMPACT_CONCURRENCY, async (item) => {
-        try { return await compactSingleDirectoryChain(item); } catch { return item; }
+        try { return await compactSingleDirectoryChain(item, owner); } catch { return item; }
       });
       const probedByOriginal = new Map(needProbe.map((item, idx) => [item.objectName, probed[idx]]));
       return objectInfos.map((item) => {
@@ -1764,41 +1851,77 @@ export default defineComponent({
     let listAbortController: AbortController | null = null;
     const listLoadingMore = ref(false);
     const listLoadedPages = ref(0);
+    const listScrollTop = ref(0);
     // Debounced list filter (declared early for unmount cleanup).
     const listFilterKeyword = ref("");
     let searchFilterTimer: ReturnType<typeof setTimeout> | null = null;
     // Coalesced transfer progress (declared early for unmount cleanup).
     const pendingTransferProgress = new Map<string, any>();
     let transferProgressRaf = 0;
-    const bucketDirectoryMap: Record<string, string> = {};
-    const bucketStateMap: Record<string, {
-      tableSource: ObjectInfo[];
-      currentDirectory: string;
-      searchDirectory: string;
-      breadcrumbDirectory: string[];
-      searchKeyword: string;
-      nextContinuationToken: string | null;
-      paginationCurrent: number;
-      cachedAt: number;
-    }> = {};
-
-    const switchToConnection = (connectionId: string) => {
-      if (connectionId === activeConnectionId.value) return;
-      switchingTab = true;
-      configStore.setActiveConnection(connectionId);
-    };
-
-    const handleTabChange = (connectionId: string) => {
-      switchToConnection(connectionId);
-    };
-
-    // 当连接列表变化时，确保 activeConnectionId 指向一个启用的连接
-    watch(connections, (conns) => {
-      if (conns.length === 0) return;
-      if (!conns.some(c => c.id === activeConnectionId.value)) {
-        switchToConnection(conns[0].id);
-      }
+    const captureBrowserSnapshot = (bucket: string = activeBucket.value): BrowserSnapshot => ({
+      tableSource: markRaw(tableSource.value),
+      listWindow: markRaw(fileListWindow.value),
+      currentDirectory: tableState.currentDirectory,
+      searchDirectory: tableState.searchDirectory,
+      breadcrumbDirectory: [...tableState.breadcrumbDirectory],
+      searchKeyword: tableState.searchKeyword,
+      nextContinuationToken: tableState.nextContinuationToken,
+      paginationCurrent: paginationState.current,
+      paginationPageSize: paginationState.pageSize,
+      listLoadedPages: listLoadedPages.value,
+      listScrollTop: listScrollTop.value,
+      selectedRowKeys: [...tableState.selectedRowKeys],
+      bucket,
+      history: navHistory.map(entry => ({ ...entry })),
+      historyIndex: navIndex.value,
+      cachedAt: Date.now(),
     });
+
+    const getSourceTabDirectory = (tabId: string) => {
+      const tab = sourceTabs.value.find(candidate => candidate.tabId === tabId);
+      const pane = tab ? workspaceStore.session.panes[tab.paneId] : undefined;
+      return tabId === activeSourceTabId.value
+        ? tableState.currentDirectory || '/'
+        : pane?.browserState?.currentDirectory || '/';
+    };
+    const getSourceTabTitle = (tabId: string) => {
+      const index = sourceTabs.value.findIndex(tab => tab.tabId === tabId);
+      return index < 0 ? '' : sourceTabs.value[index].label + ' · ' + getSourceTabDirectory(tabId) + ' · 标签 ' + (index + 1);
+    };
+    const handleTabChange = (tabId: string) => {
+      workspaceStore.session.activateSourceTab(tabId);
+    };
+
+    const browseConnectionSignatures = new Map<string, string>();
+    watch(connections, (conns) => {
+      const enabledIds = new Set(conns.map(conn => conn.id));
+      if (targetConnectionId.value && !enabledIds.has(targetConnectionId.value)) workspaceStore.session.closeTarget();
+      for (const tab of [...workspaceStore.session.sourceTabs]) {
+        if (tab.endpointRef.kind === 'connection' && !enabledIds.has(tab.endpointRef.connectionId)) workspaceStore.session.closeConnection(tab.endpointRef.connectionId);
+      }
+      for (const connection of conns) {
+        const signature = JSON.stringify([connection.endpoint, connection.region, connection.accessKeyId, connection.accessKeySecret,
+          connection.useSSL, connection.pathStyle, connection.bucket, connection.pathPrefix, connection.readonly]);
+        const previous = browseConnectionSignatures.get(connection.id);
+        browseConnectionSignatures.set(connection.id, signature);
+        if (previous === undefined || previous === signature) continue;
+        cancelDirectoryLoading();
+        directoryCompactCache.clear();
+        navPopupCache.clear();
+        for (const pane of Object.values(workspaceStore.session.panes)) {
+          if (pane.paneId === workspaceStore.session.targetPaneId) continue;
+          if (pane.endpointRef.kind !== 'connection' || pane.endpointRef.connectionId !== connection.id) continue;
+          pane.listGeneration += 1;
+          pane.browserState = null;
+          delete activeBucketMap[pane.paneId];
+          resetDirectoryTree(pane);
+        }
+        if (activeConnectionId.value === connection.id) restorePaneSession(activePaneId.value);
+      }
+      for (const connectionId of browseConnectionSignatures.keys()) {
+        if (!enabledIds.has(connectionId)) browseConnectionSignatures.delete(connectionId);
+      }
+    }, { deep: true, immediate: true });
 
     const windowWidth = ref(window.innerWidth);
     const windowHeight = ref(window.innerHeight);
@@ -1885,7 +2008,7 @@ export default defineComponent({
       hideHotbarContextMenu();
 
       // 右键单击：同步选中状态
-      const key = record.objectName;
+      const key = fileEntryKey(record);
       const currentKeys = tableState.selectedRowKeys;
       if (!currentKeys.includes(key as any)) {
         // 右键的目标不在已选中列表中 → 取消之前的选中，选中当前项
@@ -1917,30 +2040,22 @@ export default defineComponent({
     const handleSelectAll = () => {
       const source = filteredSource.value;
       const allKeys = new Array(source.length);
-      for (let i = 0; i < source.length; i++) allKeys[i] = source[i].objectName;
-      Object.assign(tableState, {
-        selectedRowKeys: allKeys,
-        selectedRows: source.slice(),
-      });
+      for (let i = 0; i < source.length; i++) allKeys[i] = fileEntryKey(source[i]);
+      applySelection(allKeys);
       hideContextMenu();
     };
 
     const handleInvertSelection = () => {
       const selected = new Set(tableState.selectedRowKeys as string[]);
       const invertedKeys: string[] = [];
-      const invertedRows: ObjectInfo[] = [];
       const source = filteredSource.value;
       for (let i = 0; i < source.length; i++) {
         const item = source[i];
-        if (!selected.has(item.objectName)) {
-          invertedKeys.push(item.objectName);
-          invertedRows.push(item);
+        if (!selected.has(fileEntryKey(item))) {
+          invertedKeys.push(fileEntryKey(item));
         }
       }
-      Object.assign(tableState, {
-        selectedRowKeys: invertedKeys,
-        selectedRows: invertedRows,
-      });
+      applySelection(invertedKeys);
       hideContextMenu();
     };
 
@@ -2013,25 +2128,11 @@ export default defineComponent({
         refreshMountStatus();
       }, 10000);
 
-      // Initial bucket listing performs network work and directory compaction.
-      // Defer it until the main shell has had a chance to paint.
-      setTimeout(() => {
-        try {
-          const initActiveConn = configStore.getConnectionById(activeConnectionId.value);
-          if (activeConnectionId.value && initActiveConn) {
-            handleStorageListObjects('/', true);
-          } else if (connections.value.length > 0) {
-            const firstConn = connections.value[0];
-            configStore.setActiveConnection(firstConn.id);
-            handleStorageListObjects('/', true);
-          }
-        } catch (e) {
-          console.error('[FileManage] init error:', e);
-        }
-      }, 0);
+      if (activePaneId.value) restorePaneSession(activePaneId.value);
     });
 
     const handleGlobalKeydown = (e: KeyboardEvent) => {
+      if (workspaceStore.session.focusedSide === 'target') return;
       if (e.key === 'Escape' && isPreviewShellVisible.value) {
         e.preventDefault();
         closePreviewShell();
@@ -2048,6 +2149,13 @@ export default defineComponent({
     };
 
     onUnmounted(() => {
+      const pane = workspaceStore.session.activeSourcePane;
+      if (pane) {
+        pane.browserState = captureBrowserSnapshot();
+        pane.listGeneration += 1;
+      }
+      cancelBackgroundListLoad();
+      cancelDirectoryLoading();
       if (searchFilterTimer) {
         clearTimeout(searchFilterTimer);
         searchFilterTimer = null;
@@ -2493,11 +2601,12 @@ export default defineComponent({
     const paginationState = reactive<{
       current: number;
       pageSize: number;
-    }>({ current: 1, pageSize: settingStore.defaultPageSize || 20 });
+    }>({ current: 1, pageSize: Math.max(1, Math.min(100, settingStore.defaultPageSize || 20)) });
 
     // 文件列表
     // tableSource is shallow to avoid deep reactive overhead on large S3 listings.
     const tableSource = shallowRef<ObjectInfo[]>([]);
+    const fileListWindow = shallowRef(createFileListWindow<ObjectInfo>());
     const tableState = reactive<{
       loading: boolean;
       refreshing: boolean;
@@ -2521,8 +2630,147 @@ export default defineComponent({
     });
     const setTableSource = (rows: ObjectInfo[]) => {
       tableSource.value = rows;
+      const keys = new Set(tableState.selectedRowKeys);
+      tableState.selectedRows = rows.filter(row => keys.has(fileEntryKey(row)));
       triggerRef(tableSource);
     };
+    const selectedOutsideWindow = computed(() => tableState.selectedRowKeys.length - tableState.selectedRows.length);
+    const requireCachedSelection = () => {
+      if (!selectedOutsideWindow.value) return true;
+      notification.warning({ message: '部分选择不在当前缓存中', description: '选择范围没有改变。请读取较早批次以恢复所选项，或清空选择后重新选择。本次没有提交操作。' });
+      return false;
+    };
+
+    const directoryPane = computed(() => workspaceStore.session.activeSourcePane);
+    const directoryLoaders = new Map<string, { controller: AbortController; pane: NonNullable<typeof directoryPane.value>; cursor: string | null; completion: Promise<void> }>();
+    const selectedDirectoryLocation = computed<DirectoryLocation>(() => ({ bucket: activeBucket.value,
+      prefix: tableState.currentDirectory && tableState.currentDirectory !== '/' ? tableState.currentDirectory + '/' : '' }));
+    const directoryNavigationRows = computed<DirectoryViewRow[]>(() => {
+      const pane = directoryPane.value;
+      if (!pane) return [];
+      const selectedId = directoryNodeId(selectedDirectoryLocation.value);
+      return directoryRows(pane).map(row => {
+        const node = pane.treeNodes.get(row.nodeId)!;
+        return { ...row, label: node.label, expanded: pane.expandedNodeIds.has(row.nodeId),
+          selected: row.kind === 'node' && row.nodeId === selectedId, errorCode: node.errorCode };
+      });
+    });
+    const cancelDirectoryLoading = () => {
+      for (const pending of directoryLoaders.values()) {
+        pending.controller.abort();
+        cancelDirectoryRequests(pending.pane);
+      }
+      directoryLoaders.clear();
+    };
+    const loadDirectoryNode = async (nodeId: string, cursor: string | null = null, force = false) => {
+      const pane = directoryPane.value;
+      const node = pane?.treeNodes.get(nodeId);
+      const connection = activeConnection.value;
+      if (!pane || !node || !connection) return;
+      const target = { connectionId: connection.id, bucket: node.location.bucket, pathPrefix: connection.bucket ? connection.pathPrefix || '' : '' };
+      const key = JSON.stringify([pane.paneId, nodeId]);
+      const existing = directoryLoaders.get(key);
+      if (!force && existing && !existing.controller.signal.aborted && existing.cursor === cursor) return existing.completion;
+      directoryLoaders.get(key)?.controller.abort();
+      const controller = new AbortController();
+      const pending = { controller, pane, cursor, completion: Promise.resolve() };
+      directoryLoaders.set(key, pending);
+      const request = beginDirectoryRequest(pane, nodeId, cursor);
+      pending.completion = (async () => {
+        try {
+          const response = await storage.listObjects(defaultStorage, node.location.prefix, cursor || '', {
+            target, pageSize: DIRECTORY_PAGE_SIZE, abortSignal: controller.signal,
+          });
+          if (workspaceStore.session.panes[pane.paneId] !== pane) return;
+          if (!response.success) {
+            const code = /access.?denied|forbidden|403/i.test(response.desc || '') ? 'ACCESS_DENIED' : 'READ_FAILED';
+            failDirectoryRequest(pane, request, controller.signal.aborted ? 'REQUEST_CANCELLED' : code);
+            return;
+          }
+          const entries = response.objectInfos.filter(info => info.type === 'directory').map(info => ({
+            label: node.location.bucket ? (info.objectName.slice(node.location.prefix.length).replace(/\/$/, '') || '（空名称）') : info.name,
+            location: node.location.bucket
+              ? { bucket: node.location.bucket, prefix: info.objectName.endsWith('/') ? info.objectName : info.objectName + '/' }
+              : { bucket: info.objectName, prefix: '' },
+          }));
+          applyDirectoryPage(pane, request, { entries, nextCursor: response.nextContinuationToken || null }, directoryNodeId(selectedDirectoryLocation.value));
+        } catch {
+          if (workspaceStore.session.panes[pane.paneId] === pane) failDirectoryRequest(pane, request, controller.signal.aborted ? 'REQUEST_CANCELLED' : 'READ_FAILED');
+        } finally {
+          if (directoryLoaders.get(key)?.controller === controller) directoryLoaders.delete(key);
+        }
+      })();
+      await pending.completion;
+    };
+    const revealSelectedDirectory = (isCurrent: () => boolean = () => true) => {
+      const pane = directoryPane.value;
+      const location = selectedDirectoryLocation.value;
+      if (!pane || pane.treeHidden) return;
+      return revealDirectoryLocation(pane, location, loadDirectoryNode,
+        () => isCurrent() && directoryPane.value === pane && !pane.treeHidden
+          && directoryNodeId(selectedDirectoryLocation.value) === directoryNodeId(location));
+    };
+    const expandDirectoryNode = (nodeId: string) => {
+      const pane = directoryPane.value;
+      const node = pane?.treeNodes.get(nodeId);
+      if (!pane || !node) return;
+      pane.expandedNodeIds.add(nodeId);
+      if (node.status === 'idle' || node.errorCode === 'REQUEST_CANCELLED') void loadDirectoryNode(nodeId, node.retryCursor);
+    };
+    const collapseDirectoryNode = (nodeId: string) => { directoryPane.value?.expandedNodeIds.delete(nodeId); };
+    const toggleDirectoryNode = (nodeId: string) => {
+      if (directoryPane.value?.expandedNodeIds.has(nodeId)) collapseDirectoryNode(nodeId);
+      else expandDirectoryNode(nodeId);
+    };
+    const loadMoreDirectories = (nodeId: string) => {
+      const node = directoryPane.value?.treeNodes.get(nodeId);
+      if (node?.cursor && node.status !== 'loading') void loadDirectoryNode(nodeId, node.cursor);
+    };
+    const retryDirectoryNode = (nodeId: string) => {
+      const pane = directoryPane.value;
+      const node = pane?.treeNodes.get(nodeId);
+      if (node && node.status !== 'loading') void loadDirectoryNode(nodeId, node.retryCursor).then(() => {
+        if (directoryPane.value === pane) return revealSelectedDirectory();
+      });
+    };
+    const refreshDirectoryNavigation = () => {
+      const pane = directoryPane.value;
+      if (!pane?.treeRootNodeId) return;
+      pane.expandedNodeIds.add(pane.treeRootNodeId);
+      void loadDirectoryNode(pane.treeRootNodeId, null, true).then(() => {
+        if (directoryPane.value === pane) return revealSelectedDirectory();
+      });
+    };
+    const navigateDirectoryNode = (nodeId: string) => {
+      const location = directoryPane.value?.treeNodes.get(nodeId)?.location;
+      if (!location) return;
+      if (location.prefix.startsWith('/') || location.prefix.endsWith('//')) {
+        notification.error({ message: '暂不支持此目录路径', description: '旧文件浏览器不能无损导航空名称目录。未切换到其他路径。' });
+        return;
+      }
+      if (!activeConnection.value?.bucket) activeBucketMap[activePaneId.value] = location.bucket;
+      applyStorageContext();
+      handleStorageListObjects(location.prefix ? location.prefix.slice(0, -1) : '/', true);
+    };
+    const toggleDirectoryNavigation = () => {
+      const pane = directoryPane.value;
+      if (pane) pane.treeHidden = !pane.treeHidden;
+    };
+    watch([activePaneId, () => activeConnection.value?.bucket || '', activePathPrefix, () => directoryPane.value?.treeHidden, () => directoryPane.value?.treeRevision], () => {
+      const pane = directoryPane.value;
+      const connection = activeConnection.value;
+      if (!pane || !connection) return;
+      if (pane.treeHidden) { cancelDirectoryLoading(); return; }
+      const root = setDirectoryRoot(pane, { label: connection.bucket || '存储桶', location: { bucket: connection.bucket || '', prefix: '' } });
+      if (root.status === 'idle' || root.errorCode === 'REQUEST_CANCELLED') void loadDirectoryNode(root.nodeId, root.retryCursor);
+    }, { immediate: true, flush: 'post' });
+    watch([selectedDirectoryLocation, () => directoryPane.value?.treeRevision, () => directoryPane.value?.treeHidden], (_value, _previous, onCleanup) => {
+      const pane = directoryPane.value;
+      if (!pane || pane.treeHidden) return;
+      let cancelled = false;
+      onCleanup(() => { cancelled = true; });
+      void revealSelectedDirectory(() => !cancelled);
+    }, { flush: 'post', immediate: true });
 
     interface TransferContextSnapshot {
       connectionId: string;
@@ -2578,25 +2826,9 @@ export default defineComponent({
         && (event.pathPrefix || '') === (activePathPrefix.value || '');
     };
 
-    // 导航历史（前进后退）— 按 connectionId 隔离，记录 bucket+path 上下文
     interface NavEntry { path: string; bucket: string }
-    const navHistoryMap: Record<string, { entries: NavEntry[]; index: number }> = {};
     const navHistory = reactive<NavEntry[]>([]);
     const navIndex = ref(-1);
-
-    const saveNavHistory = (connectionId: string) => {
-      navHistoryMap[connectionId] = { entries: [...navHistory], index: navIndex.value };
-    };
-    const restoreNavHistory = (connectionId: string) => {
-      const saved = navHistoryMap[connectionId];
-      if (saved) {
-        navHistory.splice(0, navHistory.length, ...saved.entries);
-        navIndex.value = saved.index;
-      } else {
-        navHistory.splice(0, navHistory.length);
-        navIndex.value = -1;
-      }
-    };
 
     const pushNav = (path: string, bucket?: string) => {
       const normalized = StringUtil.trim(path, '/') || '/';
@@ -2606,6 +2838,7 @@ export default defineComponent({
         && navHistory[navIndex.value].bucket === entry.bucket) return;
       navHistory.splice(navIndex.value + 1);
       navHistory.push(entry);
+      if (navHistory.length > 100) navHistory.splice(0, navHistory.length - 100);
       navIndex.value = navHistory.length - 1;
     };
 
@@ -2629,7 +2862,7 @@ export default defineComponent({
     const navigateToEntry = (entry: NavEntry) => {
       const conn = activeConnection.value;
       if (conn && !conn.bucket) {
-        activeBucketMap[conn.id] = entry.bucket;
+        activeBucketMap[activePaneId.value] = entry.bucket;
         applyStorageContext();
       }
       const path = entry.path === '/' ? '/' : entry.path;
@@ -2637,6 +2870,7 @@ export default defineComponent({
     };
 
     const handleMouseButton = (e: MouseEvent) => {
+      if (workspaceStore.session.focusedSide === 'target') return;
       // 鼠标前进(back: button 4) / 后退(forward: button 3)
       if (e.button === 3) goBack();
       else if (e.button === 4) goForward();
@@ -2833,16 +3067,8 @@ export default defineComponent({
       closeNavPopupsAfter(level);
       navPopupLoadingVisible.splice(level);
       if (navLoadingTimer) { clearTimeout(navLoadingTimer); navLoadingTimer = null; }
-      // 存储上下文由 watcher 维护；hover popup 不再强制 apply，减少 setTarget 抖动。
-      // 虚拟桶模式：临时切换到 overrideBucket 进行 list，完成后恢复
-      if (overrideBucket) {
-        storage.setTarget(defaultStorage, overrideBucket, '');
-      }
-      const restoreTarget = () => {
-        if (overrideBucket) {
-          storage.setTarget(defaultStorage, activeBucket.value, activePathPrefix.value);
-        }
-      };
+      const browseTarget = { connectionId: activeConnectionId.value, bucket: overrideBucket || activeBucket.value,
+        pathPrefix: overrideBucket ? '' : activePathPrefix.value };
       // 定位计算：第一级跟随鼠标位置，子级贴靠父菜单项右侧
       const isMouseAnchor = 'x' in anchor && !('right' in anchor);
       let x: number, y: number, bounceLeft: boolean, rightOffset: number, bounceUp: boolean, bottomOffset: number;
@@ -2872,19 +3098,27 @@ export default defineComponent({
       const popup: NavPopup = { prefix: cleanPrefix, items: [], loading: true, maxDisplayLen: Infinity, x, y, bounceLeft, rightOffset, bounceUp, bottomOffset, overrideBucket };
       navPopupChain.push(popup);
       navPopupLoadingVisible.push(false);
+      const ownerPaneId = activePaneId.value;
+      const ownerRevision = workspaceStore.session.operationRevision;
+      const ownerGeneration = workspaceStore.session.panes[ownerPaneId]?.listGeneration;
+      const isCurrentPopup = () => activePaneId.value === ownerPaneId
+        && workspaceStore.session.operationRevision === ownerRevision
+        && workspaceStore.session.panes[ownerPaneId]?.listGeneration === ownerGeneration
+        && toRaw(navPopupChain[level]) === popup;
 
       // 延迟显示加载指示器，避免快速响应时的闪烁
       const loadingLevel = level;
       navLoadingTimer = setTimeout(() => {
         navLoadingTimer = null;
-        if (navPopupChain[loadingLevel] && navPopupChain[loadingLevel].loading) {
+        if (isCurrentPopup() && navPopupChain[loadingLevel] && navPopupChain[loadingLevel].loading) {
           navPopupLoadingVisible[loadingLevel] = true;
         }
       }, NAV_LOADING_DELAY);
 
-      const cacheKey = `${defaultStorage}::${overrideBucket || activeBucket.value}::${listPrefix}`;
+      const cacheKey = `${ownerPaneId}::${overrideBucket || activeBucket.value}::${listPrefix}`;
 
       const processNavPopupDirs = (dirs: NavPopupItem[], level: number, cleanPrefix: string) => {
+        if (!isCurrentPopup()) return;
         if (dirs.length === 0) {
           closeNavPopupsAfter(level);
           return;
@@ -2929,13 +3163,14 @@ export default defineComponent({
 
       const cached = navPopupCache.get(cacheKey);
       if (cached && Date.now() - cached.timestamp < NAV_POPUP_CACHE_TTL) {
-        restoreTarget();
+
         processNavPopupDirs(cached.dirs, level, cleanPrefix);
         return;
       }
 
-      storage.listObjects(defaultStorage, listPrefix, '').then((resp: ListObjectsResponse) => {
-        restoreTarget();
+      const pendingList = storage.listObjects(defaultStorage, listPrefix, '', { target: browseTarget, pageSize: DIRECTORY_PAGE_SIZE });
+      pendingList.then((resp: ListObjectsResponse) => {
+        if (!isCurrentPopup()) return;
         if (!resp.success) {
           closeNavPopupsAfter(level);
           return;
@@ -2949,7 +3184,7 @@ export default defineComponent({
         setNavPopupCache(cacheKey, { dirs, timestamp: Date.now() });
         processNavPopupDirs(dirs, level, cleanPrefix);
       }).catch(() => {
-        restoreTarget();
+        if (!isCurrentPopup()) return;
         closeNavPopupsAfter(level);
       });
     };
@@ -2960,7 +3195,7 @@ export default defineComponent({
       if (overrideBucket) {
         const conn = activeConnection.value;
         if (conn && !conn.bucket) {
-          activeBucketMap[conn.id] = overrideBucket;
+          activeBucketMap[activePaneId.value] = overrideBucket;
           applyStorageContext();
         }
       }
@@ -2971,22 +3206,26 @@ export default defineComponent({
     // 在 filteredSource 中选取 anchor 到 target 之间的所有 objectName
     const selectRangeKeys = (anchorKey: string, targetKey: string): string[] => {
       const source = filteredSource.value;
-      const anchorIdx = source.findIndex(item => item.objectName === anchorKey);
-      const targetIdx = source.findIndex(item => item.objectName === targetKey);
+      const anchorIdx = source.findIndex(item => fileEntryKey(item) === anchorKey);
+      const targetIdx = source.findIndex(item => fileEntryKey(item) === targetKey);
       if (anchorIdx === -1 || targetIdx === -1) return [];
       const start = Math.min(anchorIdx, targetIdx);
       const end = Math.max(anchorIdx, targetIdx);
-      return source.slice(start, end + 1).map(item => item.objectName);
+      return source.slice(start, end + 1).map(fileEntryKey);
     };
 
     const applySelection = (keys: string[]) => {
+      if (keys.length > FILE_SELECTION_LIMIT) {
+        notification.warning({ message: '选择数量超过当前上限', description: '最多保留 1000 项明确选择。未改变原选择。大批量选择需要后续清单服务。' });
+        return;
+      }
       // O(n) lookup — avoid keys.includes() per row on large multi-select.
       const keySet = new Set(keys as string[]);
       const rows: ObjectInfo[] = [];
-      const source = filteredSource.value;
+      const source = tableSource.value;
       for (let i = 0; i < source.length; i++) {
         const item = source[i];
-        if (keySet.has(item.objectName)) rows.push(item);
+        if (keySet.has(fileEntryKey(item))) rows.push(item);
       }
       Object.assign(tableState, {
         selectedRowKeys: keys as any,
@@ -3007,7 +3246,7 @@ export default defineComponent({
       // 操作列点击：不干预选中
       if (isActionColumn) return;
 
-      const key = record.objectName;
+      const key = fileEntryKey(record);
 
       // Shift + 单击：范围多选（从上次锚点到当前点击项）
       if (e.shiftKey && lastClickAnchor.value) {
@@ -3049,7 +3288,7 @@ export default defineComponent({
         // 虚拟桶目录层：connection 无指定 bucket，且尚未进入任何桶（activeBucket 为空）
         const conn = activeConnection.value;
         if (conn && !conn.bucket && !activeBucket.value) {
-          activeBucketMap[conn.id] = record.objectName;
+          activeBucketMap[activePaneId.value] = record.objectName;
           applyStorageContext();
           handleStorageListObjects('/', true);
           return;
@@ -3065,6 +3304,7 @@ export default defineComponent({
     watch(
       () => tableState.searchKeyword,
       (raw) => {
+        if (switchingTab) return;
         paginationState.current = 1;
         const kw = (raw || "").trim().toLowerCase();
         if (!kw) {
@@ -3178,25 +3418,22 @@ export default defineComponent({
       const e = nativeEvent as MouseEvent;
       if (e.shiftKey && lastClickAnchor.value) {
         shiftHandled = true;
-        const rangeKeys = selectRangeKeys(lastClickAnchor.value, record.objectName);
+        const rangeKeys = selectRangeKeys(lastClickAnchor.value, fileEntryKey(record));
         if (rangeKeys.length > 0) {
           const merged = [...new Set([...tableState.selectedRowKeys as string[], ...rangeKeys])];
           applySelection(merged);
         }
       } else {
-        lastClickAnchor.value = record.objectName;
+        lastClickAnchor.value = fileEntryKey(record);
       }
     };
 
-    const handleFileTableRowSelection = (selectedRowKeys: Key[], selectedRows: ObjectInfo[]) => {
+    const handleFileTableRowSelection = (selectedRowKeys: Key[], _selectedRows: ObjectInfo[]) => {
       if (shiftHandled) {
         shiftHandled = false;
         return;
       }
-      Object.assign(tableState, {
-        selectedRowKeys,
-        selectedRows,
-      });
+      applySelection(selectedRowKeys.map(String));
     };
 
     const BREADCRUMB_DEFAULT_TRUNCATE = 6;
@@ -3253,7 +3490,7 @@ export default defineComponent({
       const conn = activeConnection.value;
       if (conn && !conn.bucket && activeBucket.value) {
         // 虚拟桶模式：Home 回到桶列表视图
-        activeBucketMap[conn.id] = '';
+        activeBucketMap[activePaneId.value] = '';
         applyStorageContext();
       }
       handleStorageListObjects('/', true);
@@ -3434,8 +3671,8 @@ export default defineComponent({
       pathHistoryVisible.value = false;
       if (!resolved) return;
       const conn = activeConnection.value;
-      if (conn && !conn.bucket && activeBucketMap[conn.id] !== resolved.bucket) {
-        activeBucketMap[conn.id] = resolved.bucket;
+      if (conn && !conn.bucket && activeBucketMap[activePaneId.value] !== resolved.bucket) {
+        activeBucketMap[activePaneId.value] = resolved.bucket;
         applyStorageContext();
       }
       addPathHistory(resolved.bucket, resolved.path, resolved.displayPath);
@@ -3459,211 +3696,106 @@ export default defineComponent({
     const cancelBackgroundListLoad = () => {
       try { listAbortController?.abort(); } catch {}
       listRequestId += 1;
+      cancelFilePage(fileListWindow.value);
+      triggerRef(fileListWindow);
       listLoadingMore.value = false;
+      tableState.loading = false;
       tableState.refreshing = false;
-      tableState.nextContinuationToken = null;
+      tableState.nextContinuationToken = nextFileCursor(fileListWindow.value);
+      const pane = workspaceStore.session.activeSourcePane;
+      if (pane) pane.browserState = captureBrowserSnapshot();
     };
 
-    const handleStorageListObjects = (
-      searchDirectory: string = '',
-      trackNav: boolean = false,
-      silent: boolean = false,
-    ) => {
-      // 非静默的列表刷新都关闭 hover popup（静默刷新不关闭，避免周期刷新误杀）
-      if (!silent) closeAllNavPopups();
-      // 不再每次 listObjects 都调用 changeConfig/setTarget，
-      // 存储上下文由 applyStorageContext 统一管理
+    const requestFileListPage = async (direction: FilePageDirection, silent = false) => {
+      const ownerPaneId = activePaneId.value;
+      const window = fileListWindow.value;
+      if (!ownerPaneId || window.pending || listLoadingMore.value) return;
+      const request = beginFilePage(window, direction);
+      if (!request) return;
+      const paneRequest = workspaceStore.session.beginListRequest(ownerPaneId);
       const requestId = ++listRequestId;
-      // Capture owner context so stale progressive pages cannot paint into another tab/dir.
       const ownerConnectionId = activeConnectionId.value;
       const ownerBucket = activeBucket.value || '';
       const ownerPathPrefix = activePathPrefix.value || '';
-      // Resolve target directory before mutating UI state.
-      const requestedDirectory = (typeof searchDirectory === 'string' && searchDirectory.length > 0)
-        ? searchDirectory
-        : (tableState.searchDirectory || tableState.currentDirectory || '/');
-      const ownerDirectory = StringUtil.trim(requestedDirectory, '/');
-      const isCurrentListOwner = () =>
-        requestId === listRequestId
+      const ownerDirectory = tableState.currentDirectory;
+      const isCurrentOwner = () => requestId === listRequestId
+        && workspaceStore.session.acceptsListRequest(paneRequest)
+        && activePaneId.value === ownerPaneId && fileListWindow.value === window
         && activeConnectionId.value === ownerConnectionId
-        && (activeBucket.value || '') === ownerBucket
-        && (activePathPrefix.value || '') === ownerPathPrefix
-        && StringUtil.trim(tableState.currentDirectory || '', '/') === ownerDirectory;
+        && (activeBucket.value || '') === ownerBucket && (activePathPrefix.value || '') === ownerPathPrefix
+        && tableState.currentDirectory === ownerDirectory;
       try { listAbortController?.abort(); } catch {}
-      listAbortController = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-      const abortSignal = listAbortController?.signal;
+      listAbortController = new AbortController();
+      const controller = listAbortController;
+      tableState.loading = !tableSource.value.length && !silent;
+      tableState.refreshing = silent;
+      listLoadingMore.value = true;
+      triggerRef(fileListWindow);
+      try {
+        const response = await storage.listObjects(defaultStorage, ownerDirectory, request.cursor || '', {
+          target: { connectionId: ownerConnectionId, bucket: ownerBucket, pathPrefix: ownerPathPrefix },
+          pageSize: FILE_LIST_PAGE_SIZE, abortSignal: controller.signal,
+        });
+        if (!isCurrentOwner()) return;
+        if (!response.success) {
+          const code = controller.signal.aborted ? 'REQUEST_CANCELLED'
+            : /access.?denied|forbidden|403/i.test(response.desc || '') ? 'ACCESS_DENIED' : 'READ_FAILED';
+          failFilePage(window, request, code);
+          return;
+        }
+        if (response.objectInfos.length > 500) {
+          failFilePage(window, request, 'INVALID_FILE_PAGE');
+          return;
+        }
+        const entries = response.objectInfos.filter(entry => entry.type === 'directory'
+          || entry.objectName.slice(0, Math.max(0, entry.objectName.lastIndexOf('/'))) === ownerDirectory);
+        if (!applyFilePage(window, request, entries, response.nextContinuationToken || null)) return;
+        const rows = fileListRows(window);
+        sortObjectInfos(rows);
+        const compacted = await compactDirectoryChains(rows);
+        if (!isCurrentOwner()) return;
+        sortObjectInfos(compacted);
+        setTableSource(compacted);
+        paginationState.current = Math.min(paginationState.current, Math.max(1, Math.ceil(compacted.length / paginationState.pageSize)));
+        listLoadedPages.value = window.pages.at(-1)!.index + 1;
+      } catch {
+        if (isCurrentOwner()) failFilePage(window, request, controller.signal.aborted ? 'REQUEST_CANCELLED' : 'READ_FAILED');
+      } finally {
+        if (isCurrentOwner()) {
+          tableState.loading = false;
+          tableState.refreshing = false;
+          listLoadingMore.value = false;
+          tableState.nextContinuationToken = nextFileCursor(window);
+          triggerRef(fileListWindow);
+          const pane = workspaceStore.session.panes[ownerPaneId];
+          if (pane) pane.browserState = captureBrowserSnapshot();
+        }
+      }
+    };
+
+    const handleStorageListObjects = (searchDirectory = '', trackNav = false, silent = false) => {
+      if (!activePaneId.value) return;
+      if (!silent) closeAllNavPopups();
+      cancelBackgroundListLoad();
+      const requestedDirectory = searchDirectory || tableState.searchDirectory || tableState.currentDirectory || '/';
+      const directory = StringUtil.trim(requestedDirectory, '/');
       if (!silent) {
         handleFileTableRowSelection([], []);
         lastClickAnchor.value = null;
         tableState.searchKeyword = '';
-        tableState.loading = true;
-        tableState.refreshing = false;
+        listFilterKeyword.value = '';
         tableState.searchDirectory = requestedDirectory;
-        tableState.currentDirectory = ownerDirectory;
-        if (trackNav) pushNav(tableState.currentDirectory);
-        const bcRaw = ownerDirectory.split('/');
-        tableState.breadcrumbDirectory = bcRaw.filter(s => s.length > 0);
+        tableState.currentDirectory = directory;
+        if (trackNav) pushNav(directory);
+        tableState.breadcrumbDirectory = directory.split('/').filter(Boolean);
         setTableSource([]);
-        tableState.nextContinuationToken = '';
+        fileListWindow.value = createFileListWindow<ObjectInfo>();
+        tableState.nextContinuationToken = null;
         listLoadedPages.value = 0;
-        listLoadingMore.value = false;
-      } else {
-        // Silent refresh must not thrash navigation chrome. Keep showing the restored cache
-        // until a complete final result for the same owner arrives.
-        if (StringUtil.trim(tableState.currentDirectory || '', '/') !== ownerDirectory) {
-          // Directory moved since schedule — abandon this silent run.
-          return;
-        }
-        tableState.refreshing = true;
-      }
-
-      // Progressive list loading:
-      // 1) first page paints ASAP
-      // 2) remaining pages continue in background
-      // 3) switching directory bumps listRequestId and cancels stale pages
-      // 4) silent refresh rebuilds into a fresh buffer (never append onto old rows)
-      const buffer: ObjectInfo[] = [];
-      const seenObjectNames = new Set<string>();
-      let pages = 0;
-      let firstPaintDone = false;
-
-      const persistBucketState = (token: string | null) => {
-        if (!isCurrentListOwner()) return;
-        bucketStateMap[ownerConnectionId] = {
-          tableSource: tableSource.value,
-          cachedAt: Date.now(),
-          currentDirectory: tableState.currentDirectory,
-          searchDirectory: tableState.searchDirectory,
-          breadcrumbDirectory: tableState.breadcrumbDirectory.slice(),
-          searchKeyword: tableState.searchKeyword,
-          nextContinuationToken: token,
-          paginationCurrent: paginationState.current,
-        };
-      };
-
-      const applyListResult = async (source: ObjectInfo[], token: string | null, opts?: { final?: boolean; error?: boolean }) => {
-        // Intermediate paints: sort only (buffer is already unique via seenObjectNames).
-        // Final paint: safety dedupe + directory compact once — avoids N compact probes per page.
-        let rows: ObjectInfo[];
-        if (opts?.final) {
-          const deduped: ObjectInfo[] = [];
-          const seen = new Set<string>();
-          for (let i = 0; i < source.length; i++) {
-            const item = source[i];
-            const key = item.objectName || item.name;
-            if (!key || seen.has(key)) continue;
-            seen.add(key);
-            deduped.push(item);
-          }
-          sortObjectInfos(deduped);
-          rows = await compactDirectoryChains(deduped, { enabled: true });
-          if (!isCurrentListOwner()) {
-            if (silent && requestId !== listRequestId) tableState.refreshing = false;
-            return;
-          }
-          sortObjectInfos(rows);
-        } else {
-          rows = source.slice();
-          sortObjectInfos(rows);
-          if (!isCurrentListOwner()) {
-            if (silent && requestId !== listRequestId) tableState.refreshing = false;
-            return;
-          }
-        }
-        // Silent refresh must never replace a good cache with a failed empty snapshot.
-        // Successful empty lists still apply so deleted-all dirs refresh correctly.
-        if (silent && opts?.error) {
-          tableState.refreshing = false;
-          return;
-        }
-        setTableSource(rows);
-        tableState.nextContinuationToken = token;
-        listLoadedPages.value = pages;
-        if (!silent) tableState.loading = false;
-        // Keep a light "loading more" indicator while background pages continue.
-        // Silent refresh only paints the final result, so never flip loading-more chrome.
-        if (!silent) {
-          listLoadingMore.value = !opts?.final && !!token;
-        }
-        if (opts?.final || !token) {
-          tableState.refreshing = false;
-          if (!silent) listLoadingMore.value = false;
-          else listLoadingMore.value = false;
-        }
-        persistBucketState(token);
-      };
-
-      const appendPageObjects = (objectInfos: ObjectInfo[]) => {
-        const currentDir = tableState.currentDirectory;
-        for (let i = 0; i < objectInfos.length; i++) {
-          const objectInfo = objectInfos[i];
-          const key = objectInfo.objectName || objectInfo.name;
-          if (!key || seenObjectNames.has(key)) continue;
-          if (objectInfo.type === 'directory') {
-            seenObjectNames.add(key);
-            buffer.push(objectInfo);
-            continue;
-          }
-          // Parent path without split/slice/join allocations.
-          const slash = objectInfo.objectName.lastIndexOf('/');
-          const parent = slash === -1 ? '' : objectInfo.objectName.slice(0, slash);
-          if (parent === currentDir) {
-            seenObjectNames.add(key);
-            buffer.push(objectInfo);
-          }
-        }
-      };
-
-      const fetchPage = (token: string | null) => {
-        if (!isCurrentListOwner()) return;
-        storage
-          .listObjects(defaultStorage, tableState.currentDirectory, token, abortSignal ? { abortSignal } : undefined)
-          .then(async (resp: ListObjectsResponse) => {
-            if (!isCurrentListOwner()) return;
-            if (!resp.success) {
-              if (resp.desc === 'aborted' || abortSignal?.aborted) return;
-              if (!silent || !firstPaintDone) {
-                notification.error({ message: '加载失败', description: resp.desc });
-              }
-              await applyListResult(buffer, null, { final: true, error: true });
-              return;
-            }
-
-            pages += 1;
-            appendPageObjects(resp.objectInfos || []);
-
-            const nextToken = resp.nextContinuationToken || null;
-            // Non-silent: paint first page ASAP, then every 2 pages, and final page.
-            // Silent refresh (tab restore): only paint the final result to avoid thrashing the table.
-            const shouldPaint = silent
-              ? !nextToken
-              : (!firstPaintDone || !nextToken || pages % 2 === 0);
-            if (shouldPaint) {
-              firstPaintDone = true;
-              await applyListResult(buffer, nextToken, { final: !nextToken });
-            } else if (!silent) {
-              tableState.nextContinuationToken = nextToken;
-              listLoadedPages.value = pages;
-              listLoadingMore.value = !!nextToken;
-            }
-
-            if (nextToken) {
-              // Yield to UI thread between S3 pages.
-              setTimeout(() => {
-                if (isCurrentListOwner()) fetchPage(nextToken);
-              }, 0);
-            }
-          })
-          .catch(async (error) => {
-            if (!isCurrentListOwner()) return;
-            const msg = error instanceof Error ? error.message : String(error || '');
-            if (abortSignal?.aborted || /abort/i.test(msg)) return;
-            console.warn('[listObjects] page failed:', error);
-            await applyListResult(buffer, null, { final: true, error: true });
-          });
-      };
-
-      fetchPage('');
+        listScrollTop.value = 0;
+        paginationState.current = 1;
+      } else if (tableState.currentDirectory !== directory) return;
+      void requestFileListPage('reset', silent);
     };
 
     const handleStorageCreateDirectory = () => {
@@ -3689,13 +3821,14 @@ export default defineComponent({
 
     const handleStorageDeleteObjects = (objectNames: string[] = []) => {
       if (objectNames.length == 0 || (objectNames.length == 1 && !objectNames[0])) {
-        objectNames = [];
-        for (let index = 0; tableState.selectedRowKeys.length > index; index++) {
-          objectNames[index] = tableState.selectedRowKeys[index]?.toString();
-        }
+        if (!requireCachedSelection()) return;
+        objectNames = tableState.selectedRows.map(row => row.objectName);
       }
 
       if (objectNames.length == 0) return;
+      const ownerPaneId = activePaneId.value;
+      const ownerWindow = fileListWindow.value;
+      const ownerLabel = activeConnectionLabel.value;
 
       // 构建删除确认内容：数量摘要 + 文件列表
       const maxShow = 5;
@@ -3716,19 +3849,33 @@ export default defineComponent({
         okText: '删除',
         cancelText: '取消',
         onOk: () => {
+          if (activePaneId.value !== ownerPaneId || fileListWindow.value !== ownerWindow) {
+            notification.warning({ message: '浏览位置已改变', description: '未提交删除。请在原位置重新确认。' });
+            return;
+          }
           storage.deleteObject(defaultStorage, objectNames).then((resp) => {
-            handleFileTableRowSelection([], []);
+            const isCurrentOwner = activePaneId.value === ownerPaneId && fileListWindow.value === ownerWindow;
+            if (isCurrentOwner) handleFileTableRowSelection([], []);
             if (resp.success) {
               const deleted = new Set(objectNames);
-              const next = tableSource.value.filter((objInfo) => !deleted.has(objInfo.objectName));
-              if (next.length !== tableSource.value.length) setTableSource(next);
+              for (const page of ownerWindow.pages) page.entries = page.entries.filter(entry => !deleted.has(entry.objectName));
+              if (isCurrentOwner) {
+                setTableSource(tableSource.value.filter(entry => !deleted.has(entry.objectName)));
+                triggerRef(fileListWindow);
+              } else {
+                const snapshot = workspaceStore.session.panes[ownerPaneId]?.browserState;
+                if (snapshot?.listWindow === ownerWindow) {
+                  snapshot.tableSource = snapshot.tableSource.filter(entry => !deleted.has(entry.objectName));
+                  snapshot.selectedRowKeys = [];
+                }
+              }
               // 精准 VFS 刷新：失效被删文件缓存 + 验证删除结果
-              scheduleVfsRefresh(tableState.currentDirectory, { forgetFiles: objectNames, expectDeleted: objectNames });
+              if (isCurrentOwner) scheduleVfsRefresh(tableState.currentDirectory, { forgetFiles: objectNames, expectDeleted: objectNames });
               notification['success']({
                 message: `删除成功`,
                 description: `已删除 ${objectNames.length} 个对象`,
               });
-              auditStore.log('delete', activeConnectionLabel.value, { objectName: objectNames.join(', '), description: `删除 ${objectNames.length} 个对象` });
+              auditStore.log('delete', ownerLabel, { objectName: objectNames.join(', '), description: `删除 ${objectNames.length} 个对象` });
             } else {
               notification['error']({
                 message: `删除失败`,
@@ -3811,7 +3958,11 @@ export default defineComponent({
             const uploadedName = event.objectName || event.name || '';
             scheduleVfsRefresh(cleanPrefix, { forgetFiles: uploadedName ? [uploadedName] : [], expectAdded: uploadedName ? [uploadedName] : [] });
           } else if (transferEvent.connectionId) {
-            delete bucketStateMap[transferEvent.connectionId];
+            for (const tab of sourceTabs.value) {
+              if (tab.endpointRef.kind !== 'connection' || tab.endpointRef.connectionId !== transferEvent.connectionId) continue;
+              const cached = workspaceStore.session.panes[tab.paneId]?.browserState;
+              if (cached) cached.cachedAt = 0;
+            }
           }
 
           Object.assign(transferStore.queue[uid], {
@@ -3896,7 +4047,7 @@ export default defineComponent({
       // 虚拟桶模式：右键点击桶目录时，需要先切换到该桶
       const isVirtualBucketDir = conn && !conn.bucket && !activeBucket.value && record.type === 'directory';
       if (isVirtualBucketDir) {
-        activeBucketMap[conn.id] = record.objectName;
+        activeBucketMap[activePaneId.value] = record.objectName;
         applyStorageContext();
       }
       // 虚拟桶列表中的桶条目：objectName 就是桶名，上传到桶根目录所以 prefix 为空
@@ -4179,6 +4330,7 @@ export default defineComponent({
 
     const handleStorageGetObjects = () => {
       if (tableState.selectedRowKeys.length == 0) return;
+      if (!requireCachedSelection()) return;
 
       const defaultDir = settingStore.defaultDownloadDirectory;
       const saveFolders = defaultDir ? [defaultDir] : native.getLocalSaveFolder();
@@ -4189,20 +4341,16 @@ export default defineComponent({
         if (objInfo.type != 'directory') handleStorageGetObject(objInfo, saveFolders);
       });
 
-      Object.assign(tableState, {
-        selectedRowKeys: [],
-      });
+      applySelection([]);
     };
 
     const handlePaginationChange = (pageNumber: number) => {
       paginationState.current = pageNumber;
-      handleFileTableRowSelection([], []);
     };
 
     const handlePaginationSizeChange = (_current: number, size: number) => {
-      paginationState.pageSize = size;
+      paginationState.pageSize = Math.max(1, Math.min(100, size || 20));
       paginationState.current = 1;
-      handleFileTableRowSelection([], []);
     };
 
     const configDrawerRef = ref<any>(null);
@@ -4303,11 +4451,32 @@ export default defineComponent({
       activeConnectionEndpoint,
       activeConnectionScope,
       activeTabConnectionIds,
+      activePaneId,
+      targetPane,
+      targetConnectionId,
+      selectTargetConnection,
+      closeTargetView,
+      focusSourceView,
+      directoryPane,
+      directoryNavigationRows,
+      toggleDirectoryNode,
+      expandDirectoryNode,
+      collapseDirectoryNode,
+      navigateDirectoryNode,
+      loadMoreDirectories,
+      retryDirectoryNode,
+      refreshDirectoryNavigation,
+      toggleDirectoryNavigation,
+      sourceTabs,
+      activeSourceTabId,
+      getSourceTabDirectory,
+      getSourceTabTitle,
       tabContextMenu,
       handleTabContextMenu,
       hideTabContextMenu,
       canCloseTabLeft,
       canCloseTabRight,
+      handleTabMenuNew,
       handleTabMenuClose,
       handleTabMenuCloseLeft,
       handleTabMenuCloseRight,
@@ -4322,6 +4491,7 @@ export default defineComponent({
       handleSidebarResizeStart,
       handleHotbarClick,
       handleCloseTab,
+      handleCloseConnection,
       showVirtualBucketCrumb,
       isInVirtualBucketList,
       activeBucket,
@@ -4374,6 +4544,12 @@ export default defineComponent({
       goBack,
       goForward,
       tableState,
+      tableSource,
+      fileListWindow,
+      selectedOutsideWindow,
+      previousFileCursor,
+      applySelection,
+      listScrollTop,
       tableHasSelected,
       handleFileTableRowSelect,
       handleFileTableRowSelection,
@@ -4455,6 +4631,7 @@ export default defineComponent({
                                                 paginationState,
       listLoadingMore,
       cancelBackgroundListLoad,
+      requestFileListPage,
       listLoadedPages,
       handlePaginationChange,
       handlePaginationSizeChange,
@@ -5034,6 +5211,30 @@ export default defineComponent({
     }
   }
 
+  .storage-view {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .workbench-heading { display: flex; align-items: center; gap: 16px; padding: 7px 10px; border-bottom: 1px solid var(--ant-color-border-secondary); }
+  .source-heading, .target-heading { display: flex; flex: 1; align-items: center; min-width: 0; gap: 8px; }
+  .source-heading span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .source-heading small { color: var(--ant-color-text-secondary); white-space: nowrap; }
+  .target-heading .ant-select { flex: 1; min-width: 100px; }
+  .target-heading .ant-btn, .toolbar > .icon-btn { color: var(--ant-color-text-secondary); background: var(--ant-color-bg-container); border-color: var(--ant-color-border); }
+  .workbench-panes { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+  .workbench-panes > .storage-view { flex: 1 1 0; }
+  .empty-source { display: flex; flex: 1 1 0; min-width: 0; align-items: center; justify-content: center; padding: 16px; color: var(--ant-color-text-secondary); }
+  .dual-workbench > .storage-view + .storage-view { border-left: 1px solid var(--ant-color-border); }
+  .dual-workbench :deep(.directory-navigation) { flex-basis: 170px; width: 170px; min-width: 130px; max-width: 32%; }
+  .dual-workbench .toolbar { flex-wrap: wrap; gap: 6px; padding: 8px; }
+  .dual-workbench .toolbar .toolbar-search { flex: 1; min-width: 100px; max-width: none; }
+  .dual-workbench .toolbar .toolbar-actions { flex-wrap: wrap; margin-left: auto; }
+
   .file-panel {
     display: flex;
     flex-direction: column;
@@ -5041,6 +5242,7 @@ export default defineComponent({
     min-height: 0;
     background: transparent;
     overflow: hidden;
+    min-width: 0;
   }
 
   .table-content {

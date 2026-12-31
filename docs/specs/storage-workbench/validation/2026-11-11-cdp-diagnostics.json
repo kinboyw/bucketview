@@ -1,0 +1,36 @@
+{
+  "date": "2026-11-11",
+  "platform": "Windows x64",
+  "electron": "30.5.1",
+  "cdp": {
+    "developmentDefault": true,
+    "loopbackAddress": "127.0.0.1",
+    "ephemeralPort": true,
+    "statusVerified": true,
+    "explicitDisable": {
+      "appRendered": true,
+      "discoveryFile": false,
+      "listeningSockets": 0,
+      "inheritedUnsafeFlagsRemoved": true
+    }
+  },
+  "renderer": {
+    "realPreload": true,
+    "shellPresent": true,
+    "sidebarPresent": true,
+    "welcomePresent": true,
+    "reloadRuntimeErrors": 0,
+    "trafficUnsubscribeBefore": "An object could not be cloned",
+    "trafficUnsubscribeAfter": "ok"
+  },
+  "contractChecks": 15,
+  "typecheck": "passed",
+  "specLinks": "passed",
+  "limitations": [
+    "Original white-screen root cause is not established. Current real-profile DOM and screenshot show the workbench.",
+    "Packaged application defaults are covered by model tests, not a packaged artifact.",
+    "macOS and Linux were not tested.",
+    "MCP server is not implemented.",
+    "Isolated fixture title reports Electron version; it does not identify a release artifact."
+  ]
+}

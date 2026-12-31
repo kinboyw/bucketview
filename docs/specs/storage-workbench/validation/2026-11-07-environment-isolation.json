@@ -1,0 +1,350 @@
+{
+  "schemaVersion": 1,
+  "specVersion": "0.2",
+  "startedAt": "2026-11-07T06:45:26.082Z",
+  "codeCommit": "d4378e848510474ec574d8a0f8712dcb733b24be",
+  "harnessSha256": "70122c044dc1e640bcf53ea0d35a3bdc7467b19648facf234bfb55fac2ce96b6",
+  "applicationVersion": "1.0.18",
+  "environment": {
+    "platform": "win32",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "node": "v20.20.2",
+    "cpu": "Intel(R) Core(TM) i7-10700K CPU @ 3.80GHz",
+    "memoryBytes": 34200973312
+  },
+  "scope": "Disposable loopback engine contracts only. No production connections or application task service.",
+  "results": [
+    {
+      "id": "RC-VERSION",
+      "acceptance": [
+        "AT-006",
+        "AT-055"
+      ],
+      "evidence": "L",
+      "status": "passed",
+      "durationMs": 33,
+      "details": {
+        "version": "v1.74.1",
+        "os": "windows",
+        "arch": "amd64"
+      }
+    },
+    {
+      "id": "RC-AUTH",
+      "acceptance": [
+        "AT-009"
+      ],
+      "evidence": "L",
+      "status": "passed",
+      "durationMs": 4,
+      "details": {
+        "unauthenticatedStatus": 401
+      }
+    },
+    {
+      "id": "BACKEND-INVENTORY",
+      "acceptance": [
+        "AT-032"
+      ],
+      "evidence": "S/L",
+      "status": "passed",
+      "durationMs": 56,
+      "details": {
+        "required": [
+          "s3",
+          "smb",
+          "local"
+        ],
+        "nativeNfsPresent": false,
+        "note": "Inventory does not prove real backend behavior."
+      }
+    },
+    {
+      "id": "INLINE-LOCAL-COPY",
+      "acceptance": [
+        "AT-007",
+        "AT-018"
+      ],
+      "evidence": "L",
+      "status": "passed",
+      "durationMs": 62,
+      "details": {
+        "jobid": 3,
+        "files": [
+          {
+            "path": "empty.txt",
+            "size": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "path": "nested/payload.bin",
+            "size": 1048576,
+            "sha256": "9110073e562ad3c7bba0f03d7ec3881bd05cb4e13bb7fab6a63e704f3c80e08c"
+          },
+          {
+            "path": "中文 space.txt",
+            "size": 16,
+            "sha256": "22f85581c563fae23e907dc3975248179b01d1a2f2817a2a0807527da456f06a"
+          }
+        ],
+        "inlineConfiguration": true
+      }
+    },
+    {
+      "id": "DRY-RUN-NO-WRITES",
+      "acceptance": [
+        "AT-013"
+      ],
+      "evidence": "L",
+      "status": "passed",
+      "durationMs": 62,
+      "details": {
+        "jobid": 6,
+        "jobOutputKeys": [],
+        "completePerItemPlanProven": false
+      }
+    },
+    {
+      "id": "PER-CALL-CONFIG-FILTER",
+      "acceptance": [
+        "AT-013",
+        "AT-018"
+      ],
+      "evidence": "L",
+      "status": "passed",
+      "durationMs": 81,
+      "details": {
+        "dryFiles": 0,
+        "realFiles": 1,
+        "globalDryRun": false,
+        "distinctStatsGroups": true
+      }
+    },
+    {
+      "id": "MISSING-SOURCE-FAILS",
+      "acceptance": [
+        "AT-018",
+        "AT-034"
+      ],
+      "evidence": "L",
+      "status": "passed",
+      "durationMs": 55,
+      "details": {
+        "finished": true,
+        "success": false,
+        "hasError": true
+      }
+    },
+    {
+      "id": "CANCEL-ISOLATED-JOB",
+      "acceptance": [
+        "AT-019"
+      ],
+      "evidence": "M/L",
+      "status": "passed",
+      "durationMs": 255,
+      "details": {
+        "cancelledJobSuccess": false,
+        "unrelatedCopySucceeded": true,
+        "incompleteFinalNameAbsent": true
+      }
+    },
+    {
+      "id": "S3-INLINE-ROUNDTRIP",
+      "acceptance": [
+        "AT-007",
+        "AT-028",
+        "AT-064"
+      ],
+      "evidence": "M/L",
+      "status": "passed",
+      "durationMs": 131,
+      "details": {
+        "sha256VerifiedFiles": 3,
+        "precreatedRemotes": 0,
+        "backend": "rclone serve s3 simulator, not production S3"
+      }
+    },
+    {
+      "id": "S3-READ-INTERRUPTION-R2",
+      "acceptance": [
+        "AT-058"
+      ],
+      "evidence": "M/L",
+      "status": "passed",
+      "durationMs": 123,
+      "details": {
+        "interrupted": true,
+        "rangeRequests": 1,
+        "allFileHashesMatch": true,
+        "multiThreaded": false,
+        "scope": "One controlled GET failure only; not R3 or source-mutation proof."
+      }
+    },
+    {
+      "id": "R1-SKIP-COMPLETED",
+      "acceptance": [
+        "AT-057"
+      ],
+      "evidence": "M/L",
+      "status": "passed",
+      "durationMs": 60,
+      "details": {
+        "bytes": 0,
+        "transfers": 0,
+        "checks": 3,
+        "note": "Engine skip behavior only, not application retry lineage."
+      }
+    },
+    {
+      "id": "S3-COPY-CONTENT",
+      "acceptance": [
+        "AT-011"
+      ],
+      "evidence": "M/L",
+      "status": "passed",
+      "durationMs": 126,
+      "details": {
+        "allFileHashesMatch": true,
+        "actualServerSideRouteProven": false
+      }
+    },
+    {
+      "id": "RC-JOB-EXPIRY",
+      "acceptance": [
+        "AT-021"
+      ],
+      "evidence": "L",
+      "status": "passed",
+      "durationMs": 2757,
+      "details": {
+        "expiredJobQueryable": false,
+        "durableHistoryProven": false
+      }
+    },
+    {
+      "id": "RC-INSTANCE-JOB-ID-REUSE",
+      "acceptance": [
+        "AT-006",
+        "AT-021"
+      ],
+      "evidence": "L",
+      "status": "passed",
+      "durationMs": 248,
+      "details": {
+        "oldInstanceJobId": 1,
+        "newInstanceFirstJobId": 1,
+        "idsAreProcessLocal": true,
+        "note": "Second local process, not a remote server or application recovery test."
+      }
+    },
+    {
+      "id": "REPORT-SECRET-SCAN",
+      "acceptance": [
+        "AT-053"
+      ],
+      "evidence": "S/L",
+      "status": "passed",
+      "durationMs": 0,
+      "details": {
+        "scanned": "Structured contract result only",
+        "applicationLogsOrDatabaseScanned": false
+      }
+    },
+    {
+      "id": "REAL-S3",
+      "acceptance": [
+        "AT-028",
+        "AT-029",
+        "AT-060"
+      ],
+      "evidence": "R",
+      "status": "notRun",
+      "reason": "Needs isolated real S3 endpoint and credentials. Simulator excludes multipart/KMS and provider correctness."
+    },
+    {
+      "id": "LINUX-POSIX",
+      "acceptance": [
+        "AT-061"
+      ],
+      "evidence": "L/R",
+      "status": "notRun",
+      "reason": "Needs Linux execution node; Windows local does not prove POSIX semantics."
+    },
+    {
+      "id": "REAL-SAMBA",
+      "acceptance": [
+        "AT-062"
+      ],
+      "evidence": "R",
+      "status": "notRun",
+      "reason": "Needs isolated Samba share, identity, protocol and security policy."
+    },
+    {
+      "id": "REAL-NFS",
+      "acceptance": [
+        "AT-063"
+      ],
+      "evidence": "R",
+      "status": "notRun",
+      "reason": "Needs Linux NFS mount/export and controlled unmount/stale-handle injection."
+    },
+    {
+      "id": "REAL-REMOTE-ROUTES",
+      "acceptance": [
+        "AT-010",
+        "AT-011",
+        "AT-012",
+        "AT-064"
+      ],
+      "evidence": "R",
+      "status": "notRun",
+      "reason": "Needs remote execution and network/backend route evidence."
+    },
+    {
+      "id": "DURABLE-RECOVERY",
+      "acceptance": [
+        "AT-021",
+        "AT-039",
+        "AT-054"
+      ],
+      "evidence": "M/R",
+      "status": "notRun",
+      "reason": "Application and managed task services are not implemented by this harness."
+    },
+    {
+      "id": "R3-AND-SOURCE-MUTATION",
+      "acceptance": [
+        "AT-058",
+        "AT-059",
+        "AT-060"
+      ],
+      "evidence": "M/R",
+      "status": "notRun",
+      "reason": "No claim of cross-process byte resume, wrong Range handling, or source mutation safety."
+    },
+    {
+      "id": "COMPLETE-PREVIEW",
+      "acceptance": [
+        "AT-014",
+        "AT-015",
+        "AT-016"
+      ],
+      "evidence": "M/R",
+      "status": "notRun",
+      "reason": "Dry-run non-mutation alone does not prove complete per-item approval or dangerous-operation protection."
+    }
+  ],
+  "releaseGatesPassed": false,
+  "workingTreeDirty": true,
+  "engineVersion": "1.74.1",
+  "engineSha256": "688e89ae51d6bdde7aab6bf015144efbc3a665704ebd00e2c9e99b4638df08df",
+  "completedAt": "2026-11-07T06:45:30.930Z",
+  "summary": {
+    "passed": 15,
+    "failed": 0,
+    "notRun": 8
+  },
+  "status": "partial"
+}

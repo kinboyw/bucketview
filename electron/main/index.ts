@@ -1,11 +1,53 @@
-import { app, BrowserWindow, dialog, Menu, nativeImage, shell, Tray, Notification, ipcMain, screen, type WebContents } from 'electron'
+import { app, BrowserWindow, dialog, Menu, nativeImage, shell, Tray, Notification, ipcMain, screen, safeStorage, type WebContents } from 'electron'
+import nodeFs from 'node:fs'
 import nodeOs from 'node:os'
 import nodePath from 'node:path'
+import type { CopyStoreClient } from './storage-workbench/copy-store-client'
+import { configureCdp, clearCdpDiscovery, waitForCdpDiscovery } from './development-cdp'
+import { pathToFileURL } from 'node:url'
+import { STORAGE_WORKBENCH_IPC } from '../common/storage-workbench/ipc'
+import { BROWSE_IPC } from '../common/storage-workbench/browse-ipc'
+import { BOOKMARK_IPC } from '../common/storage-workbench/bookmark-ipc'
+import { BookmarkStore, createBookmarkHandlers, createBookmarkPersistence } from './storage-workbench/bookmark-store'
+import { ReadOnlyBrowseService } from './storage-workbench/read-only-browse'
+import { createS3ReadOnlyClient, listS3Buckets, probeS3ConnectionReadOnly } from './storage-workbench/s3-read-only-client'
+import { createBrowseHandlers } from './storage-workbench/browse-handler'
+import { CONNECTION_IPC, CREDENTIAL_IPC } from '../common/storage-workbench/connection-ipc'
+import { RUN_IPC } from '../common/storage-workbench/run-ipc'
+import { TASK_IPC } from '../common/storage-workbench/task-ipc'
+import { RcdService, localCopyContext } from './storage-workbench/rcd-service'
+import { CopyService } from './storage-workbench/copy-service'
+import { createRunHandlers } from './storage-workbench/run-handler'
+import { createTaskHandlers } from './storage-workbench/task-handler'
+import { randomUUID } from 'node:crypto'
+import { LOCAL_ROOT_IPC } from '../common/storage-workbench/local-root-ipc'
+import { LocalRootRegistry, createLocalRootPersistence } from './storage-workbench/local-roots'
+import { createLocalRootHandlers } from './storage-workbench/local-root-handler'
+import { S3_OPS_IPC } from '../common/storage-workbench/s3-ops-ipc'
+import { S3ObjectOperationService } from './storage-workbench/s3-object-ops'
+import { createS3OpsHandlers } from './storage-workbench/s3-ops-handler'
+import { DIAGNOSTICS_IPC } from '../common/storage-workbench/diagnostics-ipc'
+import { DiagnosticsService } from './storage-workbench/diagnostics-service'
+import { createDiagnosticsHandlers } from './storage-workbench/diagnostics-handler'
+import { MOUNT_IPC } from '../common/storage-workbench/mount-ipc'
+import { MountService } from './storage-workbench/mount-service'
+import { createMountHandlers } from './storage-workbench/mount-handler'
+import type { CopyExecutionSpec, CopyValidationContext } from '../common/storage-workbench/copy-spec'
+import type { S3EndpointConfig, ResolvedCredential } from './storage-workbench/spec-compiler'
+import { ensureRcloneBinary } from '../common/rclone-bin'
+import { ConnectionRepository } from './storage-workbench/connection-repository'
+import { createCredentialCipher, createConnectionPersistence } from './storage-workbench/connection-persistence'
+import {
+  createConnectionLifecycleHandlers,
+  createCredentialHandlers,
+  createRemoveConnectionHandler,
+  createSaveConnectionHandler,
+} from './storage-workbench/connection-handler'
+import { CopyPreparationService, createCopyPreparationHandler } from './storage-workbench/copy-preparation'
 import * as remoteMain from '@electron/remote/main';
 import loadingHtml from "./loading";
 import { Platform } from "../common";
 import Store from "electron-store";
-import { ensureRcloneBinary } from '../common/rclone-bin';
 import { Fuse } from '../preload/storage/fuse';
 import { Connection, MountTarget } from '../preload/types';
 import Registry from "winreg";
@@ -17,6 +59,7 @@ import {
   type PreviewDownloadRequest,
   type PreviewFileType,
   type PreviewTextSaveRequest,
+  type PreviewTextSaveResult,
   type PreviewThemeUpdate,
   type PreviewWindowOpenResult,
   type PreviewWindowPayload,
@@ -80,6 +123,27 @@ if (!gotTheLock) {
   app.exit(0)
 }
 
+if (process.platform === 'darwin' && (process.env.BUCKETVIEW_USE_MOCK_KEYCHAIN === '1' || process.env.BUCKETVIEW_CDP === '1')) {
+  app.commandLine.appendSwitch('use-mock-keychain')
+}
+
+let cdpEnabled = false;
+if (gotTheLock) {
+  try {
+    cdpEnabled = configureCdp(app, process.env.BUCKETVIEW_CDP);
+  } catch (error) {
+    logger.error('cdp', 'CDP disabled: invalid configuration', { message: String(error) });
+  }
+}
+if (gotTheLock) {
+  try {
+    clearCdpDiscovery(app.getPath('userData'));
+  } catch (error) {
+    cdpEnabled = configureCdp(app, '0');
+    logger.error('cdp', 'CDP disabled: failed to clear discovery', { message: String(error) });
+  }
+}
+
 // Remove electron security warnings
 // This warning only shows in development mode
 // Read more on https://www.electronjs.org/docs/latest/tutorial/security
@@ -93,6 +157,545 @@ let previewOwnerWebContents: WebContents | null = null
 let previewTextDirty = false
 let previewCloseConfirmed = false
 let forceQuit = false;
+const copyPreparationService = new CopyPreparationService()
+const diagnosticsService = new DiagnosticsService({ isPackaged: app.isPackaged })
+const browseService = new ReadOnlyBrowseService((config, keyId, keySecret) =>
+  createS3ReadOnlyClient(config, keyId, keySecret, event => {
+    diagnosticsService.recordRequest({
+      processRole: 'main',
+      connectionId: config.id,
+      connectionRevision: config.revision,
+      operation: event.operation,
+      sourceKind: 'sdk',
+      status: event.status,
+      errorCode: event.errorCode,
+      httpStatus: event.httpStatus,
+      serviceRequestId: event.serviceRequestId,
+      locationAlias: event.locationAlias,
+      durationMs: event.durationMs,
+    })
+    if (event.status === 'failed') {
+      diagnosticsService.recordError({
+        origin: 'sdk',
+        code: event.errorCode || 'S3_SDK_FAILED',
+        message: `${event.operation} failed (${event.httpStatus ?? 'network'})`,
+      })
+    }
+  }),
+)
+const connectionRepository = new ConnectionRepository(createConnectionPersistence(app.getPath('userData')),
+  createCredentialCipher(safeStorage), (config, credentials) => browseService.publishConnection(config, credentials),
+  undefined, undefined, (connectionId) => {
+    browseService.revokeConnection(connectionId)
+    s3OpsService.invalidateConnection(connectionId)
+    runHandlers?.invalidateConnection(connectionId)
+    mountService.onConnectionChanged(connectionId)
+  })
+const mountService = new MountService({
+  userDataDir: app.getPath('userData'),
+  resolveConnection: connectionId => browseService.trustedConnection(connectionId),
+  resolveRcloneBinary: async () => {
+    const resourcesDir = app.isPackaged
+      ? process.resourcesPath
+      : process.env.DIST
+        ? nodePath.resolve(process.env.DIST, '..')
+        : nodePath.resolve(__dirname, '../..')
+    const ensured = await ensureRcloneBinary({ userDataDir: app.getPath('userData'), resourcesDir })
+    return ensured.success && ensured.path ? ensured.path : null
+  },
+  onChanged: mountId => {
+    try { if (win && !win.isDestroyed()) win.webContents.send(MOUNT_IPC.changed, mountId) } catch {}
+  },
+  onTelemetry: event => {
+    diagnosticsService.recordRequest({
+      processRole: 'main',
+      connectionId: event.connectionId ?? null,
+      operation: event.operation,
+      sourceKind: 'rc',
+      status: event.status,
+      errorCode: event.errorCode ?? null,
+      durationMs: event.durationMs ?? null,
+    })
+    if (event.status === 'failed' && event.errorCode) {
+      diagnosticsService.recordError({
+        origin: 'main',
+        code: event.errorCode,
+        message: `${event.operation} failed: ${event.errorCode}`,
+      })
+    }
+  },
+})
+const mainOwner = () => win && !win.isDestroyed() ? win.webContents : null
+const mainDocumentUrl = () => process.env.VITE_DEV_SERVER_URL || pathToFileURL(nodePath.join(process.env.DIST!, 'index.html')).href
+const bookmarkStore = new BookmarkStore(createBookmarkPersistence(app.getPath('userData')))
+const bookmarkHandlers = createBookmarkHandlers(bookmarkStore, mainOwner, mainDocumentUrl())
+ipcMain.handle(BOOKMARK_IPC.list, bookmarkHandlers.list)
+ipcMain.handle(BOOKMARK_IPC.toggle, bookmarkHandlers.toggle)
+ipcMain.handle(BOOKMARK_IPC.remove, bookmarkHandlers.remove)
+const baseRemoveConnectionHandler = createRemoveConnectionHandler(connectionRepository, mainOwner, mainDocumentUrl())
+ipcMain.handle(CONNECTION_IPC.save, createSaveConnectionHandler(connectionRepository, mainOwner, mainDocumentUrl()))
+ipcMain.handle(CONNECTION_IPC.remove, async (event, request) => {
+  const res = await baseRemoveConnectionHandler(event, request)
+  const connId = typeof (request as { connectionId?: unknown })?.connectionId === 'string'
+    ? (request as { connectionId: string }).connectionId
+    : ''
+  if (connId) {
+    try {
+      const inTombstone = connectionRepository.listTombstones().some(item => item.connectionId === connId)
+      if (!inTombstone) bookmarkStore.purgeForTarget('connection', connId)
+    } catch {}
+  }
+  return res
+})
+const connectionLifecycleHandlers = createConnectionLifecycleHandlers(
+  connectionRepository,
+  mainOwner,
+  mainDocumentUrl(),
+  {
+    probeConnection: (config, credentials) =>
+      probeS3ConnectionReadOnly(config, credentials.accessKeyId, credentials.accessKeySecret),
+    listBuckets: (publicConfig, credentials) =>
+      listS3Buckets(publicConfig, credentials.accessKeyId, credentials.accessKeySecret),
+    report: event => {
+      diagnosticsService.recordRequest({
+        processRole: 'main',
+        connectionId: event.connectionId ?? null,
+        connectionRevision: event.connectionRevision ?? null,
+        operation: event.operation,
+        sourceKind: 'sdk',
+        status: event.status,
+        durationMs: event.durationMs ?? null,
+        errorCode: event.errorCode ?? null,
+      })
+    },
+  },
+)
+ipcMain.handle(CONNECTION_IPC.lock, connectionLifecycleHandlers.lock)
+ipcMain.handle(CONNECTION_IPC.setLocked, connectionLifecycleHandlers.setLocked)
+ipcMain.handle(CONNECTION_IPC.requestChallenge, connectionLifecycleHandlers.requestChallenge)
+ipcMain.handle(CONNECTION_IPC.confirmChallenge, connectionLifecycleHandlers.confirmChallenge)
+ipcMain.handle(CONNECTION_IPC.cancelChallenge, connectionLifecycleHandlers.cancelChallenge)
+ipcMain.handle(CONNECTION_IPC.history, connectionLifecycleHandlers.history)
+ipcMain.handle(CONNECTION_IPC.restoreHistory, connectionLifecycleHandlers.restoreHistory)
+ipcMain.handle(CONNECTION_IPC.tombstones, connectionLifecycleHandlers.tombstones)
+ipcMain.handle(CONNECTION_IPC.restoreTombstone, connectionLifecycleHandlers.restoreTombstone)
+ipcMain.handle(CONNECTION_IPC.purgeTombstone, async (event, request) => {
+  const res = await connectionLifecycleHandlers.purgeTombstone(event, request)
+  const connId = typeof (request as { connectionId?: unknown })?.connectionId === 'string'
+    ? (request as { connectionId: string }).connectionId
+    : ''
+  if (connId) {
+    try { bookmarkStore.purgeForTarget('connection', connId) } catch {}
+  }
+  return res
+})
+ipcMain.handle(CONNECTION_IPC.previewNameRepair, connectionLifecycleHandlers.previewNameRepair)
+ipcMain.handle(CONNECTION_IPC.applyNameRepair, connectionLifecycleHandlers.applyNameRepair)
+ipcMain.handle(CONNECTION_IPC.testConnection, connectionLifecycleHandlers.testConnection)
+ipcMain.handle(CONNECTION_IPC.clearReviewFlag, connectionLifecycleHandlers.clearReviewFlag)
+ipcMain.handle(CONNECTION_IPC.listBuckets, connectionLifecycleHandlers.listBuckets)
+ipcMain.handle(CONNECTION_IPC.listGroups, connectionLifecycleHandlers.listGroups)
+ipcMain.handle(CONNECTION_IPC.upsertGroup, connectionLifecycleHandlers.upsertGroup)
+ipcMain.handle(CONNECTION_IPC.deleteGroup, connectionLifecycleHandlers.deleteGroup)
+ipcMain.handle(CONNECTION_IPC.setGroup, connectionLifecycleHandlers.setGroup)
+const credentialHandlers = createCredentialHandlers(
+  connectionRepository,
+  mainOwner,
+  mainDocumentUrl(),
+  {
+    checkDurableRunReference: async (_credentialId, credentialRevisions) => {
+      if (!credentialRevisions.length) return false
+      if (transferStore) {
+        return await transferStore.hasActiveCredentialReference({ actorId: 'desktop', credentialRevisions })
+      }
+      const dbPath = nodePath.join(app.getPath('userData'), 'workbench-runs.sqlite')
+      if (!nodeFs.existsSync(dbPath)) return false
+      const { CopyStoreClient } = await import('./storage-workbench/copy-store-client')
+      const workerFile = nodePath.join(__dirname, 'copy-store-worker.cjs')
+      const probe = new CopyStoreClient(workerFile, dbPath)
+      try {
+        return await probe.hasActiveCredentialReference({ actorId: 'desktop', credentialRevisions })
+      } finally {
+        await probe.close()
+      }
+    },
+  },
+)
+ipcMain.handle(CREDENTIAL_IPC.list, credentialHandlers.list)
+ipcMain.handle(CREDENTIAL_IPC.create, credentialHandlers.create)
+ipcMain.handle(CREDENTIAL_IPC.rename, credentialHandlers.rename)
+ipcMain.handle(CREDENTIAL_IPC.rotate, credentialHandlers.rotate)
+ipcMain.handle(CREDENTIAL_IPC.remove, credentialHandlers.remove)
+
+const localRoots = new LocalRootRegistry(createLocalRootPersistence(app.getPath('userData')))
+const localRootHandlers = createLocalRootHandlers(localRoots, {
+  pick: async () => {
+    if (!win || win.isDestroyed()) return null
+    const result = await dialog.showOpenDialog(win, {
+      title: '选择本地目录',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0]
+  },
+  pickUpload: async (mode) => {
+    if (!win || win.isDestroyed()) return null
+    const result = await dialog.showOpenDialog(win, {
+      title: mode === 'directory' ? '选择待上传文件夹' : '选择待上传文件',
+      properties: mode === 'directory' ? ['openDirectory'] : ['openFile', 'multiSelections'],
+    })
+    return result.canceled || !result.filePaths.length ? null : result.filePaths
+  },
+  pickDownloadDir: async () => {
+    if (!win || win.isDestroyed()) return null
+    const result = await dialog.showOpenDialog(win, {
+      title: '选择下载保存目录',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0]
+  },
+}, () => win && !win.isDestroyed() ? win.webContents : null,
+  process.env.VITE_DEV_SERVER_URL || pathToFileURL(nodePath.join(process.env.DIST!, 'index.html')).href)
+ipcMain.handle(LOCAL_ROOT_IPC.list, localRootHandlers.list)
+ipcMain.handle(LOCAL_ROOT_IPC.pick, localRootHandlers.pick)
+ipcMain.handle(LOCAL_ROOT_IPC.pickUpload, localRootHandlers.pickUpload)
+ipcMain.handle(LOCAL_ROOT_IPC.pickDownloadDir, localRootHandlers.pickDownloadDir)
+ipcMain.handle(LOCAL_ROOT_IPC.pickDefaultDownloadDir, localRootHandlers.pickDefaultDownloadDir)
+ipcMain.handle(LOCAL_ROOT_IPC.setDefaultDownloadDir, localRootHandlers.setDefaultDownloadDir)
+ipcMain.handle(LOCAL_ROOT_IPC.authorizeDefaultDownload, localRootHandlers.authorizeDefaultDownload)
+ipcMain.handle(LOCAL_ROOT_IPC.authorizePaths, localRootHandlers.authorizePaths)
+ipcMain.handle(LOCAL_ROOT_IPC.add, localRootHandlers.add)
+ipcMain.handle(LOCAL_ROOT_IPC.remove, async (event, request) => {
+  const res = await localRootHandlers.remove(event, request)
+  const rootId = typeof (request as { id?: unknown })?.id === 'string'
+    ? (request as { id: string }).id
+    : ''
+  if (res.success && rootId) {
+    try { bookmarkStore.purgeForTarget('localRoot', rootId) } catch {}
+  }
+  return res
+})
+ipcMain.handle(LOCAL_ROOT_IPC.verify, localRootHandlers.verify)
+ipcMain.handle(LOCAL_ROOT_IPC.listEntries, localRootHandlers.listEntries)
+ipcMain.handle(LOCAL_ROOT_IPC.resolvePreviewFile, localRootHandlers.resolvePreviewFile)
+const s3OpsService = new S3ObjectOperationService(connectionId => browseService.trustedConnection(connectionId))
+const s3OpsHandlers = createS3OpsHandlers(
+  s3OpsService,
+  () => win && !win.isDestroyed() ? win.webContents : null,
+  process.env.VITE_DEV_SERVER_URL || pathToFileURL(nodePath.join(process.env.DIST!, 'index.html')).href,
+  event => {
+    diagnosticsService.recordRequest({
+      requestId: event.requestId,
+      processRole: 'main',
+      connectionId: event.connectionId,
+      operation: event.operation,
+      sourceKind: 'sdk',
+      status: event.status,
+      durationMs: event.durationMs,
+      errorCode: event.errorCode,
+    })
+    if (event.status === 'failed' && event.errorCode) {
+      diagnosticsService.recordError({
+        origin: 'main',
+        code: event.errorCode,
+        message: `${event.operation} failed: ${event.errorCode}`,
+        requestId: event.requestId,
+      })
+    } else if (
+      event.status === 'succeeded' &&
+      event.connectionId &&
+      event.bucket &&
+      (event.operation === 's3ops.createDirectory' ||
+        event.operation === 's3ops.executeDelete' ||
+        event.operation === 's3ops.renameObject' ||
+        event.operation === 's3ops.updateObjectMetadata' ||
+        event.operation === 's3ops.putTextObject')
+    ) {
+      void mountService.notifyS3LocationChanged(event.connectionId, event.bucket, event.prefix || '')
+    }
+  },
+)
+ipcMain.handle(S3_OPS_IPC.createDirectory, s3OpsHandlers.createDirectory)
+ipcMain.handle(S3_OPS_IPC.previewDelete, s3OpsHandlers.previewDelete)
+ipcMain.handle(S3_OPS_IPC.executeDelete, s3OpsHandlers.executeDelete)
+ipcMain.handle(S3_OPS_IPC.signReadUrl, s3OpsHandlers.signReadUrl)
+ipcMain.handle(S3_OPS_IPC.headObject, s3OpsHandlers.headObject)
+ipcMain.handle(S3_OPS_IPC.renameObject, s3OpsHandlers.renameObject)
+ipcMain.handle(S3_OPS_IPC.updateObjectMetadata, s3OpsHandlers.updateObjectMetadata)
+ipcMain.handle(S3_OPS_IPC.putTextObject, s3OpsHandlers.putTextObject)
+const browseHandlers = createBrowseHandlers(browseService, () => win && !win.isDestroyed() ? win.webContents : null,
+  process.env.VITE_DEV_SERVER_URL || pathToFileURL(nodePath.join(process.env.DIST!, 'index.html')).href,
+  (event) => {
+    logger.debug('browse', `browse.request.${event.phase}`, event)
+    diagnosticsService.recordRequest({
+      requestId: event.requestId,
+      processRole: 'main',
+      operation: 'browse.list',
+      sourceKind: 'ipc',
+      status: event.phase === 'started' ? 'started' : event.phase === 'completed' ? 'succeeded' : 'failed',
+      durationMs: event.durationMs ?? null,
+      errorCode: event.code ?? null,
+      locationAlias: event.locationAlias,
+    })
+    if (event.phase === 'failed' && event.code) {
+      diagnosticsService.recordError({
+        origin: 'main',
+        code: event.code,
+        message: `browse.list failed: ${event.code}`,
+        requestId: event.requestId,
+      })
+    }
+  })
+ipcMain.handle(BROWSE_IPC.connections, (event) => {
+  const summaries = browseHandlers.connections(event)
+  connectionRepository.assertReady()
+  return summaries
+})
+ipcMain.handle(BROWSE_IPC.open, browseHandlers.open)
+ipcMain.handle(BROWSE_IPC.list, browseHandlers.list)
+ipcMain.handle(BROWSE_IPC.search, browseHandlers.search)
+ipcMain.handle(BROWSE_IPC.cancelSearch, browseHandlers.cancelSearch)
+ipcMain.handle(BROWSE_IPC.close, browseHandlers.close)
+const diagnosticsHandlers = createDiagnosticsHandlers(
+  {
+    service: diagnosticsService,
+    resolveConnection: connectionId => browseService.trustedConnection(connectionId)?.config ?? null,
+  },
+  mainOwner,
+  mainDocumentUrl(),
+)
+ipcMain.handle(DIAGNOSTICS_IPC.query, diagnosticsHandlers.query)
+ipcMain.handle(DIAGNOSTICS_IPC.subscribe, diagnosticsHandlers.subscribe)
+ipcMain.handle(DIAGNOSTICS_IPC.unsubscribe, diagnosticsHandlers.unsubscribe)
+ipcMain.handle(DIAGNOSTICS_IPC.getSettings, diagnosticsHandlers.getSettings)
+ipcMain.handle(DIAGNOSTICS_IPC.setTimedDebug, diagnosticsHandlers.setTimedDebug)
+ipcMain.handle(DIAGNOSTICS_IPC.exportBundle, diagnosticsHandlers.exportBundle)
+ipcMain.handle(DIAGNOSTICS_IPC.reportRendererError, diagnosticsHandlers.reportRendererError)
+ipcMain.handle(DIAGNOSTICS_IPC.metrics, diagnosticsHandlers.metrics)
+ipcMain.handle(DIAGNOSTICS_IPC.quota, diagnosticsHandlers.quota)
+const mountHandlers = createMountHandlers(mountService, mainOwner, mainDocumentUrl(), {
+  openPath: targetPath => shell.openPath(targetPath),
+  pickDirectory: async () => {
+    if (!win || win.isDestroyed()) return null
+    const result = await dialog.showOpenDialog(win, {
+      title: '选择本地挂载目录',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0]
+  },
+})
+ipcMain.handle(MOUNT_IPC.list, mountHandlers.list)
+ipcMain.handle(MOUNT_IPC.save, mountHandlers.save)
+ipcMain.handle(MOUNT_IPC.remove, mountHandlers.remove)
+ipcMain.handle(MOUNT_IPC.mount, mountHandlers.mount)
+ipcMain.handle(MOUNT_IPC.unmount, mountHandlers.unmount)
+ipcMain.handle(MOUNT_IPC.refreshVfs, mountHandlers.refreshVfs)
+ipcMain.handle(MOUNT_IPC.openInExplorer, mountHandlers.openInExplorer)
+ipcMain.handle(MOUNT_IPC.pickDirectory, mountHandlers.pickDirectory)
+ipcMain.handle(MOUNT_IPC.drives, mountHandlers.drives)
+
+let transferRcd: RcdService | null = null
+let transferService: CopyService | null = null
+let runHandlers: ReturnType<typeof createRunHandlers> | null = null
+let taskHandlers: ReturnType<typeof createTaskHandlers> | null = null
+
+function trustedCopyContext(): CopyValidationContext {
+  const connections = browseService.connectionsForRenderer().map(config => {
+    const trusted = browseService.trustedConnection(config.id)
+    if (!trusted) throw new Error('CONNECTION_UNAVAILABLE')
+    const canRead = config.enabled
+    const canWrite = config.enabled && !config.dataReadOnly
+    const grant = config.scopePolicy.kind === 'allAuthorizedBuckets'
+      ? [{ bucket: '', prefix: '', read: canRead, write: canWrite }]
+      : [{ bucket: config.scopePolicy.bucket,
+          prefix: config.scopePolicy.kind === 'prefix' ? config.scopePolicy.prefix : '',
+          read: canRead, write: canWrite }]
+    return { id: config.id, revision: config.revision, credentialRevision: config.credentialRef.revision,
+      storageIdentity: `${config.publicConfig.endpoint}|${config.publicConfig.region}`, grants: grant }
+  })
+  return localCopyContext('v1.74.1', localRoots.allowedPaths(), connections as never, localRoots.sessionGrantSpecs())
+}
+
+async function resolveEndpoints(spec: CopyExecutionSpec): Promise<ReadonlyMap<string, S3EndpointConfig>> {
+  const map = new Map<string, S3EndpointConfig>()
+  for (const location of [spec.source, spec.destination]) {
+    if (location.type !== 's3') continue
+    const trusted = browseService.trustedConnection(location.connectionId)
+    if (!trusted) throw new Error('CONNECTION_UNAVAILABLE')
+    const config = trusted.config
+    map.set(config.id, { endpoint: config.publicConfig.endpoint, region: config.publicConfig.region,
+      pathStyle: config.publicConfig.pathStyle ?? true,
+      ...(config.publicConfig.s3Provider ? { s3Provider: config.publicConfig.s3Provider } : {}),
+      ...(config.publicConfig.advancedConfig ? { advancedConfig: config.publicConfig.advancedConfig } : {}),
+    })
+  }
+  return map
+}
+
+async function resolveSecrets(spec: CopyExecutionSpec): Promise<ReadonlyMap<string, ResolvedCredential>> {
+  const map = new Map<string, ResolvedCredential>()
+  for (const location of [spec.source, spec.destination]) {
+    if (location.type !== 's3') continue
+    const trusted = browseService.trustedConnection(location.connectionId)
+    if (!trusted) throw new Error('CONNECTION_UNAVAILABLE')
+    map.set(location.credentialRevision, { accessKeyId: trusted.accessKeyId, accessKeySecret: trusted.accessKeySecret })
+  }
+  return map
+}
+
+const runOwner = () => win && !win.isDestroyed() ? win.webContents : null
+const runDocument = () => process.env.VITE_DEV_SERVER_URL || pathToFileURL(nodePath.join(process.env.DIST!, 'index.html')).href
+
+async function runWithTransfer<Value>(
+  action: () => Promise<{ success: true; value: Value } | { success: false; error: string }>
+) {
+  try {
+    await ensureTransferService()
+  } catch {
+    return { success: false as const, error: 'CAPABILITY_UNAVAILABLE' }
+  }
+  return action()
+}
+
+ipcMain.handle(RUN_IPC.preview, (event, request) => runWithTransfer(() => runHandlers!.preview(event, request)))
+ipcMain.handle(RUN_IPC.previewResume, (event, request) => runWithTransfer(() => runHandlers!.previewResume(event, request)))
+ipcMain.handle(RUN_IPC.start, (event, request) => runWithTransfer(() => runHandlers!.start(event, request)))
+ipcMain.handle(RUN_IPC.cancel, (event, request) => runWithTransfer(() => runHandlers!.cancel(event, request)))
+ipcMain.handle(RUN_IPC.get, (event, request) => runWithTransfer(() => runHandlers!.get(event, request)))
+ipcMain.handle(RUN_IPC.list, (event, request) => runWithTransfer(() => runHandlers!.list(event, request)))
+ipcMain.handle(RUN_IPC.listLedger, (event, request) => runWithTransfer(() => runHandlers!.listLedger(event, request)))
+ipcMain.handle(RUN_IPC.exportLedgerCsv, (event, request) => runWithTransfer(() => runHandlers!.exportLedgerCsv(event, request)))
+ipcMain.handle(RUN_IPC.deleteRun, (event, request) => runWithTransfer(() => runHandlers!.deleteRun(event, request)))
+ipcMain.handle(RUN_IPC.clearFinishedRuns, (event) => runWithTransfer(() => runHandlers!.clearFinishedRuns(event)))
+ipcMain.handle(RUN_IPC.openDestination, (event, request) => runWithTransfer(() => runHandlers!.openDestination(event, request)))
+ipcMain.handle(RUN_IPC.exportDiagnostic, (event, request) => runWithTransfer(() => runHandlers!.exportDiagnostic(event, request)))
+ipcMain.handle(TASK_IPC.listTasks, (event) => runWithTransfer(() => taskHandlers!.listTasks(event)))
+ipcMain.handle(TASK_IPC.saveTask, (event, request) => runWithTransfer(() => taskHandlers!.saveTask(event, request)))
+ipcMain.handle(TASK_IPC.deleteTask, (event, request) => runWithTransfer(() => taskHandlers!.deleteTask(event, request)))
+ipcMain.handle(TASK_IPC.listPresets, (event) => runWithTransfer(() => taskHandlers!.listPresets(event)))
+ipcMain.handle(TASK_IPC.savePreset, (event, request) => runWithTransfer(() => taskHandlers!.savePreset(event, request)))
+ipcMain.handle(TASK_IPC.deletePreset, (event, request) => runWithTransfer(() => taskHandlers!.deletePreset(event, request)))
+ipcMain.handle(TASK_IPC.prepareRun, (event, request) => runWithTransfer(() => taskHandlers!.prepareRun(event, request)))
+
+let transferReady: Promise<void> | null = null
+async function ensureTransferService(): Promise<void> {
+  if (transferService) return
+  if (!transferReady) {
+    transferReady = initializeTransferService().catch(err => {
+      transferReady = null
+      throw err
+    })
+  }
+  return transferReady
+}
+
+async function initializeTransferService(): Promise<void> {
+  const resourcesDir = app.isPackaged
+    ? process.resourcesPath
+    : process.env.DIST
+      ? nodePath.resolve(process.env.DIST, '..')
+      : nodePath.resolve(__dirname, '../..')
+  const binary = await ensureRcloneBinary({
+    userDataDir: app.getPath('userData'),
+    resourcesDir,
+  })
+  if (!binary.success || !binary.path) throw new Error('CAPABILITY_UNAVAILABLE')
+  logger.info('transfer', 'workbench-rclone.ready', { source: binary.source, path: binary.path })
+  transferRcd = new RcdService({ binary: binary.path })
+  const { CopyStoreClient } = await import('./storage-workbench/copy-store-client')
+  const workerFile = nodePath.join(__dirname, 'copy-store-worker.cjs')
+  const store = new CopyStoreClient(workerFile, nodePath.join(app.getPath('userData'), 'workbench-runs.sqlite'))
+  await store.recoverInterrupted('desktop').catch(() => {})
+  transferStore = store
+  transferService = new CopyService({
+    actorId: 'desktop', store: store as never, rcd: transferRcd,
+    resolveEndpoints, resolveSecrets, makeId: () => randomUUID(),
+    report: event => {
+      try { if (win && !win.isDestroyed()) win.webContents.send(RUN_IPC.changed, event.runId) } catch {}
+      if (event.kind === 'claimed') {
+        diagnosticsService.recordRunSample({ runId: event.runId, status: 'queued' })
+      } else if (event.kind === 'submitted') {
+        diagnosticsService.recordRunSample({ runId: event.runId, status: 'submitted' })
+        diagnosticsService.recordRequest({
+          processRole: 'rclone',
+          runId: event.runId,
+          requestId: event.jobId,
+          operation: 'rcd.job.submit',
+          sourceKind: 'rc',
+          status: 'succeeded',
+        })
+      } else if (event.kind === 'progress') {
+        diagnosticsService.recordRunSample({
+          runId: event.runId,
+          status: 'running',
+          stats: event.stats,
+          isRetry: event.stats.errors > 0,
+        })
+      } else if (event.kind === 'finished') {
+        diagnosticsService.recordRunSample({ runId: event.runId, status: event.status })
+        if ((event.status === 'succeeded' || event.status === 'partial') && event.destination?.type === 's3') {
+          void mountService.notifyS3LocationChanged(event.destination.connectionId, event.destination.bucket, event.destination.prefix)
+        }
+      } else if (event.kind === 'failed') {
+        diagnosticsService.recordRunSample({ runId: event.runId, status: 'failed', isFailure: true })
+        diagnosticsService.recordError({
+          origin: 'rclone',
+          code: event.code,
+          message: `Transfer run failed: ${event.code}`,
+          runId: event.runId,
+        })
+      }
+    },
+  })
+  runHandlers = createRunHandlers({
+    actorId: 'desktop', service: transferService, store: store as never, context: trustedCopyContext,
+    appVersion: app.getVersion(),
+    openLocalDirectory: async (targetPath) => {
+      try {
+        if (typeof targetPath !== 'string' || !nodePath.isAbsolute(targetPath)) return false
+        const stat = await nodeFs.promises.stat(targetPath)
+        if (!stat.isDirectory()) return false
+        const openError = await shell.openPath(targetPath)
+        return openError === ''
+      } catch {
+        return false
+      }
+    },
+    report: event => {
+      diagnosticsService.recordRequest({
+        requestId: event.requestId,
+        processRole: 'main',
+        runId: event.runId,
+        operation: event.operation,
+        sourceKind: 'ipc',
+        status: event.status,
+        durationMs: event.durationMs,
+        errorCode: event.errorCode,
+      })
+      if (event.status === 'failed' && event.errorCode) {
+        diagnosticsService.recordError({
+          origin: 'main',
+          code: event.errorCode,
+          message: `${event.operation} failed: ${event.errorCode}`,
+          requestId: event.requestId,
+          runId: event.runId,
+        })
+      }
+    },
+  }, runOwner, runDocument())
+  taskHandlers = createTaskHandlers({
+    actorId: 'desktop',
+    store: store as never,
+    context: trustedCopyContext,
+    previewAttributed: (event, request, attribution) => runHandlers!.previewAttributed(event, request, attribution),
+  }, runOwner, runDocument())
+}
+
+let transferStore: CopyStoreClient | null = null
+ipcMain.handle(STORAGE_WORKBENCH_IPC.prepareCopy, createCopyPreparationHandler(
+  copyPreparationService,
+  () => win && !win.isDestroyed() ? win.webContents : null,
+  process.env.VITE_DEV_SERVER_URL || pathToFileURL(nodePath.join(process.env.DIST!, 'index.html')).href
+))
 const BUCKETVIEW_PROTOCOL = 'bucketview';
 const supportedBucketViewUriPrefixes = [
   'bucketview://connection-share/',
@@ -211,7 +814,9 @@ const createOrUpdatePreviewWindow = async (payload: PreviewWindowPayload, ownerW
   if (previewWin && !previewWin.isDestroyed()) {
     previewWin.setTitle(payload.title || '文件预览')
     previewWin.setBackgroundColor(getPreviewBackgroundColor(payload))
-    previewWin.setTitleBarOverlay(getPreviewTitleBarOverlay(payload))
+    if (!Platform.macos()) {
+      previewWin.setTitleBarOverlay(getPreviewTitleBarOverlay(payload))
+    }
     if (previewWin.isMinimized()) previewWin.restore()
     previewWin.show()
     previewWin.focus()
@@ -228,7 +833,16 @@ const createOrUpdatePreviewWindow = async (payload: PreviewWindowPayload, ownerW
 
   const target = new BrowserWindow({
     title: payload.title || '文件预览',
-    icon: nodePath.join(process.env.PUBLIC, 'favicon.ico'),
+    ...(Platform.macos()
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 12, y: 8 },
+        }
+      : {
+          icon: nodePath.join(process.env.PUBLIC, 'favicon.ico'),
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: getPreviewTitleBarOverlay(payload),
+        }),
     show: false,
     x: display.workArea.x + Math.round((display.workArea.width - previewWidth) / 2),
     y: display.workArea.y + Math.round((display.workArea.height - previewHeight) / 2),
@@ -237,8 +851,6 @@ const createOrUpdatePreviewWindow = async (payload: PreviewWindowPayload, ownerW
     minWidth: Math.min(720, previewWidth),
     minHeight: Math.min(480, previewHeight),
     autoHideMenuBar: true,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: getPreviewTitleBarOverlay(payload),
     backgroundColor: getPreviewBackgroundColor(payload),
     webPreferences: {
       preload,
@@ -312,7 +924,9 @@ ipcMain.on(PREVIEW_IPC.updateTheme, (event, update: unknown) => {
 
   previewPayload = { ...previewPayload, ...update }
   previewWin.setBackgroundColor(getPreviewBackgroundColor(previewPayload))
-  previewWin.setTitleBarOverlay(getPreviewTitleBarOverlay(previewPayload))
+  if (!Platform.macos()) {
+    previewWin.setTitleBarOverlay(getPreviewTitleBarOverlay(previewPayload))
+  }
   sendPreviewPayload()
 })
 
@@ -333,6 +947,13 @@ ipcMain.on(PREVIEW_IPC.saveText, (event, request: PreviewTextSaveRequest) => {
   if (!previewPayload || request?.previewId !== previewPayload.id) return
   if (!previewOwnerWebContents || previewOwnerWebContents.isDestroyed()) return
   previewOwnerWebContents.send(PREVIEW_IPC.saveText, request)
+})
+
+ipcMain.on(PREVIEW_IPC.saveTextResult, (event, result: PreviewTextSaveResult) => {
+  if (!previewOwnerWebContents || event.sender !== previewOwnerWebContents) return
+  if (!previewWin || previewWin.isDestroyed() || !previewPayload || result?.previewId !== previewPayload.id) return
+  if (result.success) previewTextDirty = false
+  previewWin.webContents.send(PREVIEW_IPC.saveTextResult, result)
 })
 
 ipcMain.on(PREVIEW_IPC.requestDownload, (event, request: PreviewDownloadRequest) => {
@@ -356,7 +977,7 @@ process.on('exit', cleanup)
 process.on('SIGINT', () => { cleanup(); process.exit(0) })
 process.on('SIGTERM', () => { cleanup(); process.exit(0) })
 
-const winWidth: number = 1000, winHeight: number = 750;
+const MIN_WIN_WIDTH = 840, MIN_WIN_HEIGHT = 540;
 
 async function createWindow() {
   if (win && !win.isDestroyed()) {
@@ -366,13 +987,16 @@ async function createWindow() {
     return
   }
   logStartup('create-window');
+  const primaryWorkArea = screen.getPrimaryDisplay().workAreaSize;
+  const initialWinWidth = Math.min(1240, Math.max(MIN_WIN_WIDTH, primaryWorkArea.width - 80));
+  const initialWinHeight = Math.min(800, Math.max(MIN_WIN_HEIGHT, primaryWorkArea.height - 80));
   const loadingWin = new BrowserWindow({
     show: false,
     frame: false, // 无边框（窗口、工具栏等），只包含网页内容
-    width: winWidth,
-    height: winHeight,
-    minWidth: winWidth,
-    minHeight: winHeight,
+    width: initialWinWidth,
+    height: initialWinHeight,
+    minWidth: MIN_WIN_WIDTH,
+    minHeight: MIN_WIN_HEIGHT,
     resizable: false,
     backgroundColor: '#141414',
     transparent: false,
@@ -386,19 +1010,27 @@ async function createWindow() {
 
   win = new BrowserWindow({
     title: 'BucketView',
-    icon: nodePath.join(process.env.PUBLIC, 'favicon.ico'),
+    ...(Platform.macos()
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 12, y: 8 },
+        }
+      : {
+          icon: nodePath.join(process.env.PUBLIC, 'favicon.ico'),
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: {
+            color: 'rgba(0,0,0,0)',
+            symbolColor: '#747474',
+            height: 32,
+          },
+        }),
     show: false,
-    width: winWidth,
-    height: winHeight,
-    minWidth: winWidth,
-    minHeight: winHeight,
+    width: initialWinWidth,
+    height: initialWinHeight,
+    minWidth: MIN_WIN_WIDTH,
+    minHeight: MIN_WIN_HEIGHT,
+    resizable: true,
     autoHideMenuBar: true,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: 'rgba(0,0,0,0)',
-      symbolColor: '#747474',
-      height: 32
-    },
     webPreferences: {
       preload,
       webSecurity: false,
@@ -406,6 +1038,17 @@ async function createWindow() {
       nodeIntegration: true,
       contextIsolation: true,
     },
+  })
+  const browseOwnerId = win.webContents.id
+  win.webContents.on('did-start-navigation', () => {
+    browseService.closeOwner(browseOwnerId)
+    connectionRepository.clearAuthorizationsForWindow(browseOwnerId)
+    diagnosticsService.unsubscribe(browseOwnerId)
+  })
+  win.webContents.on('destroyed', () => {
+    browseService.closeOwner(browseOwnerId)
+    connectionRepository.clearAuthorizationsForWindow(browseOwnerId)
+    diagnosticsService.unsubscribe(browseOwnerId)
   })
   rendererReadyForBucketViewUri = false;
   remoteMain.enable(win.webContents);
@@ -444,6 +1087,12 @@ async function createWindow() {
   ipcMain.removeAllListeners('renderer-error');
   ipcMain.on('renderer-error', (_event, payload: any) => {
     logger.error('renderer', payload?.info || 'renderer-error', payload);
+    diagnosticsService.recordError({
+      origin: 'renderer',
+      code: typeof payload?.info === 'string' && payload.info ? payload.info : 'RENDERER_ERROR',
+      message: typeof payload?.message === 'string' ? payload.message : 'Renderer error',
+      stack: typeof payload?.stack === 'string' ? payload.stack : null,
+    });
   });
 
   // ── 收集业务日志（传输、挂载、网络） ──
@@ -664,7 +1313,75 @@ async function createWindow() {
 
 app.whenReady().then(async () => {
   if (!gotTheLock) return;
+  try { connectionRepository.initialize() }
+  catch { logger.error('connections', 'CONNECTION_STORE_UNAVAILABLE') }
+  try { localRoots.initialize() }
+  catch { logger.error('local-roots', 'LOCAL_ROOT_STORE_UNAVAILABLE') }
+  try { mountService.initialize() }
+  catch { logger.error('mount', 'MOUNT_STORE_UNAVAILABLE') }
+  if (cdpEnabled) {
+    logger.warn('cdp', 'Local CDP enabled. Local clients can control this application.');
+    void waitForCdpDiscovery(app.getPath('userData')).then(endpoint => {
+      logger.info('cdp', 'CDP endpoint ready', endpoint);
+    }).catch(error => {
+      logger.error('cdp', 'CDP endpoint unavailable', { message: String(error) });
+    });
+  }
   logStartup('app-ready');
+  if (Platform.macos()) {
+    const macAppMenu = Menu.buildFromTemplate([
+      {
+        label: app.name,
+        submenu: [
+          { role: 'about', label: `关于 ${app.name}` },
+          { type: 'separator' },
+          { role: 'services', label: '服务' },
+          { type: 'separator' },
+          { role: 'hide', label: `隐藏 ${app.name}` },
+          { role: 'hideOthers', label: '隐藏其他' },
+          { role: 'unhide', label: '全部显示' },
+          { type: 'separator' },
+          { role: 'quit', label: `退出 ${app.name}` },
+        ],
+      },
+      {
+        label: '编辑',
+        submenu: [
+          { role: 'undo', label: '撤销' },
+          { role: 'redo', label: '重做' },
+          { type: 'separator' },
+          { role: 'cut', label: '剪切' },
+          { role: 'copy', label: '复制' },
+          { role: 'paste', label: '粘贴' },
+          { role: 'selectAll', label: '全选' },
+        ],
+      },
+      {
+        label: '视图',
+        submenu: [
+          ...(!app.isPackaged || cdpEnabled
+            ? [
+                { role: 'reload' as const, label: '重新加载' },
+                { role: 'toggleDevTools' as const, label: '开发者工具' },
+                { type: 'separator' as const },
+              ]
+            : []),
+          { role: 'togglefullscreen', label: '切换全屏' },
+        ],
+      },
+      {
+        label: '窗口',
+        submenu: [
+          { role: 'minimize', label: '最小化' },
+          { role: 'zoom', label: '缩放' },
+          { type: 'separator' },
+          { role: 'front', label: '前置全部窗口' },
+          { role: 'close', label: '关闭窗口' },
+        ],
+      },
+    ]);
+    Menu.setApplicationMenu(macAppMenu);
+  }
   if (process.defaultApp && process.argv[1]) {
     app.setAsDefaultProtocolClient(BUCKETVIEW_PROTOCOL, process.execPath, [nodePath.resolve(process.argv[1])]);
   } else {
@@ -690,13 +1407,15 @@ app.whenReady().then(async () => {
   const loginItemArgs = app.isPackaged
     ? ["--openAsHidden"]
     : [app.getAppPath(), "--openAsHidden"];
-  const windowsRunKey = new Registry({
-    hive: Registry.HKCU,
-    key: '\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
-  });
+  const windowsRunKey = Platform.windows()
+    ? new Registry({
+        hive: Registry.HKCU,
+        key: '\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+      })
+    : null;
 
   const readOpenAtLogin = async (): Promise<boolean> => {
-    if (!Platform.windows()) {
+    if (!Platform.windows() || !windowsRunKey) {
       return app.getLoginItemSettings({ path: loginItemPath, args: loginItemArgs }).openAtLogin;
     }
 
@@ -835,6 +1554,10 @@ app.on('before-quit', (event) => {
   if (shutdownStarted) return;
   shutdownStarted = true;
   event.preventDefault();
+  transferService?.stopAll()
+  transferRcd?.dispose()
+  diagnosticsService.dispose()
+  void transferStore?.close()
   cleanup();
   void (async () => {
     const shutdownStore = new Store();
@@ -852,7 +1575,8 @@ app.on('before-quit', (event) => {
         logger.warn('mount', 'shutdown unmount failed', { targetId: mountTarget.id, message: error?.message || String(error) });
       }
     }
-    app.exit(0);
+    try { await mountService.shutdown() } catch {}
+    app.quit();
   })();
 });
 

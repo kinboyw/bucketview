@@ -13,10 +13,11 @@
         <a-table
           :columns="tableColumns"
           :data-source="visibleSource"
-          rowKey="objectName"
+          :rowKey="fileEntryKey"
+          :components="tableComponents"
           :pagination="false"
           :locale="tableLocale"
-          :scroll="{ y: tableScrollHeight }"
+          :scroll="{ x: compact ? (browseOnly ? 460 : 580) : undefined, y: tableScrollHeight }"
           :row-selection="tableRowSelection"
           :customRow="customTableRow"
         >
@@ -78,6 +79,7 @@
 
     <div ref="customPaginationRef" class="custom-pagination">
       <div class="status-bar">
+        <span class="status-item">{{ searchKeyword ? '当前缓存的匹配项' : '当前缓存' }}</span>
         <span class="status-item"><FolderOutlined /> {{ directoryCount }} 个目录</span>
         <span class="status-item"><FileOutlined /> {{ fileCount }} 个文件</span>
         <span class="status-item" v-if="listLoadingMore">
@@ -85,7 +87,14 @@
           <template v-if="listLoadedPages > 0">（第 {{ listLoadedPages }} 批）</template>
           <a class="status-cancel-load" @click.stop="onCancelLoad">停止</a>
         </span>
-        <span class="status-item" v-else-if="nextContinuationToken">还有更多对象可加载</span>
+        <span class="status-item" v-else-if="nextContinuationToken">还有更多对象；尚未读取完整目录</span>
+        <span class="status-item" v-if="listLoadedPages">第 {{ windowStartPage + 1 }}–{{ listLoadedPages }} 批，缓存 {{ cachedRowCount }} 项 / 上限 1000</span>
+        <span class="status-item" v-if="searchKeyword">仅筛选当前缓存，不搜索整个目录</span>
+        <span class="status-item list-read-error" v-if="listError" role="status">{{ listErrorLabel }}</span>
+        <button v-if="listError" type="button" :disabled="listLoadingMore" @click="$emit('retry-list')">重试文件列表</button>
+        <button v-if="hasPreviousPage" type="button" :disabled="listLoadingMore" @click="$emit('load-previous')">读取较早一批</button>
+        <button v-if="windowStartPage > 0" type="button" :disabled="listLoadingMore" @click="$emit('restart-list')">返回目录开头</button>
+        <button v-if="nextContinuationToken && !listError" type="button" :disabled="listLoadingMore" @click="$emit('load-more')">加载下一批</button>
         <span class="status-item" v-if="currentDirectoryTotalSize > 0">
           <DatabaseOutlined /> {{ formatDirectorySize }}
         </span>
@@ -97,6 +106,8 @@
         </span>
         <span class="status-item status-selected" v-if="selectedRowKeys.length > 0">
           <CheckSquareOutlined /> 已选 {{ selectedRowKeys.length }}
+          <template v-if="selectedOutsideWindow">（{{ selectedOutsideWindow }} 项不在当前缓存）</template>
+          <button type="button" @click="$emit('clear-selection')">清空选择</button>
         </span>
 
         <!-- 全局实时网络传输速率（含目录导航、文件传输、媒体流） -->
@@ -183,7 +194,7 @@
         v-if="listLoadMode !== 'waterfall'"
         :total="dataSource.length"
         :current="pageCurrent"
-        :pageSize="pageSize"
+        :pageSize="safePageSize"
         :pageSizeOptions="['10', '20', '50', '100']"
         show-less-items
         show-size-changer
@@ -198,6 +209,7 @@
 import {
   computed,
   defineComponent,
+  h,
   nextTick,
   onMounted,
   onUnmounted,
@@ -235,6 +247,7 @@ import {
 import type { ObjectInfo } from '../../electron/preload/types';
 import StringUtil from '../common/stringUtil';
 import { useSettingStore } from '../store/setting';
+import { fileEntryKey, fileListViewport, mergeVisibleSelection, FILE_LIST_DOM_LIMIT, FILE_LIST_ROW_HEIGHT } from '../common/file-list-window';
 
 export type MountStatus = 'none' | 'mounted' | 'unmounted' | 'loading';
 export type VfsSyncState = 'idle' | 'syncing' | 'synced' | 'failed';
@@ -264,6 +277,8 @@ export default defineComponent({
     ShareAltOutlined,
   },
   props: {
+    browseOnly: { type: Boolean, default: false },
+    compact: { type: Boolean, default: false },
     dataSource: { type: Array as PropType<ObjectInfo[]>, default: () => [] },
     loading: { type: Boolean, default: false },
     selectedRowKeys: { type: Array as PropType<Array<string | number>>, default: () => [] },
@@ -275,6 +290,14 @@ export default defineComponent({
     listLoadingMore: { type: Boolean, default: false },
     listLoadedPages: { type: Number, default: 0 },
     nextContinuationToken: { type: [String, null] as unknown as PropType<string | null>, default: null },
+    listStatus: { type: String, default: 'idle' },
+    listError: { type: String as PropType<string | null>, default: null },
+    hasPreviousPage: { type: Boolean, default: false },
+    windowStartPage: { type: Number, default: 0 },
+    selectedOutsideWindow: { type: Number, default: 0 },
+    cachedRowCount: { type: Number, default: 0 },
+    searchKeyword: { type: String, default: '' },
+    initialScrollTop: { type: Number, default: 0 },
     endpoint: { type: String, default: '' },
     scope: { type: String, default: '' },
     mountStatus: { type: String as PropType<MountStatus>, default: 'none' },
@@ -300,6 +323,12 @@ export default defineComponent({
     'sign',
     'delete',
     'cancel-load',
+    'load-more',
+    'load-previous',
+    'restart-list',
+    'retry-list',
+    'clear-selection',
+    'scroll-change',
     'update:pageCurrent',
     'update:pageSize',
     'page-change',
@@ -311,6 +340,7 @@ export default defineComponent({
     const customPaginationRef = ref<HTMLElement | null>(null);
     const tableScrollHeight = ref(400);
     const windowHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800);
+    let layoutObserver: ResizeObserver | undefined;
 
     const calcTableScrollHeight = () => {
       const wrapper = tableWrapperRef.value;
@@ -322,7 +352,7 @@ export default defineComponent({
       const tableHeader = wrapper.querySelector('.ant-table-thead') as HTMLElement | null;
       const tableHeaderH = tableHeader?.offsetHeight || 40;
       const available = wrapper.clientHeight - paginationH - tableHeaderH;
-      tableScrollHeight.value = Math.max(available, 200);
+      tableScrollHeight.value = Math.min(Math.max(available, 200), (FILE_LIST_DOM_LIMIT - 15) * FILE_LIST_ROW_HEIGHT);
     };
 
     const onResize = () => {
@@ -334,6 +364,9 @@ export default defineComponent({
       window.addEventListener('resize', onResize);
       nextTick(() => {
         calcTableScrollHeight();
+        layoutObserver = new ResizeObserver(calcTableScrollHeight);
+        if (tableWrapperRef.value) layoutObserver.observe(tableWrapperRef.value);
+        if (customPaginationRef.value) layoutObserver.observe(customPaginationRef.value);
         if (tableWrapperRef.value) {
           tableWrapperRef.value.addEventListener('scroll', handleTableBodyScroll, {
             capture: true,
@@ -344,6 +377,7 @@ export default defineComponent({
     });
 
     onUnmounted(() => {
+      layoutObserver?.disconnect();
       window.removeEventListener('resize', onResize);
       if (tableWrapperRef.value) {
         tableWrapperRef.value.removeEventListener('scroll', handleTableBodyScroll, true as any);
@@ -356,52 +390,49 @@ export default defineComponent({
     );
 
     const listLoadMode = computed(() => settingStore.listLoadMode || 'waterfall');
-    const WATERFALL_PAGE = 80;
-    const waterfallLimit = ref(WATERFALL_PAGE);
-
+    const ROW_HEIGHT = FILE_LIST_ROW_HEIGHT;
+    const scrollTop = ref(props.initialScrollTop);
+    const safePageSize = computed(() => Math.max(1, Math.min(100, props.pageSize || 20)));
+    const viewport = computed(() => fileListViewport(props.dataSource.length, scrollTop.value, tableScrollHeight.value, ROW_HEIGHT));
     const visibleSource = computed(() => {
-      const rows = props.dataSource || [];
-      if (listLoadMode.value === 'waterfall') {
-        return rows.slice(0, waterfallLimit.value);
-      }
-      const start = (props.pageCurrent - 1) * props.pageSize;
-      return rows.slice(start, start + props.pageSize);
+      if (listLoadMode.value === 'waterfall') return props.dataSource.slice(viewport.value.start, viewport.value.end);
+      const start = (props.pageCurrent - 1) * safePageSize.value;
+      return props.dataSource.slice(start, start + safePageSize.value);
     });
-
-    watch(
-      () => props.dataSource,
-      (next, prev) => {
-        // Reset window when list is replaced/cleared, not when progressive append grows it.
-        if (!Array.isArray(next) || next.length === 0) {
-          waterfallLimit.value = WATERFALL_PAGE;
-          return;
-        }
-        if (!Array.isArray(prev) || prev.length === 0) {
-          waterfallLimit.value = WATERFALL_PAGE;
-          return;
-        }
-        // Different array identity with smaller/equal size => directory switch or silent refresh.
-        if (next !== prev && next.length <= prev.length) {
-          waterfallLimit.value = WATERFALL_PAGE;
-        }
+    const virtualBody = defineComponent({
+      inheritAttrs: false,
+      setup(_props, { attrs, slots }) {
+        const spacer = (height: number) => height > 0 ? h('tr', { 'aria-hidden': 'true', 'data-virtual-spacer': '', style: { height: height + 'px' } }, [
+          h('td', { colspan: props.browseOnly ? 4 : 5, style: { height: height + 'px', padding: 0, border: 0, lineHeight: 0 } }),
+        ]) : null;
+        return () => h('tbody', attrs, listLoadMode.value === 'waterfall'
+          ? [spacer(viewport.value.before), slots.default?.(), spacer(viewport.value.after)]
+          : slots.default?.());
       },
-    );
-
-    let waterfallScrollRaf = 0;
-    const handleTableBodyScroll = (e: Event) => {
-      const target = e.target as HTMLElement | null;
-      if (!target?.classList?.contains('ant-table-body')) return;
-      if (listLoadMode.value !== 'waterfall') return;
-      if (waterfallScrollRaf) return;
-      waterfallScrollRaf = requestAnimationFrame(() => {
-        waterfallScrollRaf = 0;
-        if (target.scrollTop + target.clientHeight < target.scrollHeight - 80) return;
-        if (waterfallLimit.value >= props.dataSource.length) return;
-        waterfallLimit.value = Math.min(
-          props.dataSource.length,
-          waterfallLimit.value + WATERFALL_PAGE,
-        );
+    });
+    const tableComponents = { body: { wrapper: virtualBody } };
+    const setScrollOffset = (offset: number) => {
+      scrollTop.value = offset;
+      emit('scroll-change', offset);
+      nextTick(() => {
+        const body = tableWrapperRef.value?.querySelector('.ant-table-body');
+        if (body) body.scrollTop = offset;
       });
+    };
+    watch(() => props.dataSource, (next, previous) => {
+      const anchor = previous[Math.floor(scrollTop.value / ROW_HEIGHT)];
+      const index = anchor ? next.findIndex(entry => fileEntryKey(entry) === fileEntryKey(anchor)) : -1;
+      setScrollOffset(index < 0 ? 0 : index * ROW_HEIGHT + scrollTop.value % ROW_HEIGHT);
+    });
+    watch(() => [props.pageCurrent, props.pageSize, listLoadMode.value], () => setScrollOffset(0));
+    onMounted(() => setScrollOffset(props.initialScrollTop));
+    const handleTableBodyScroll = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.classList?.contains('ant-table-body')) return;
+      if (scrollTop.value !== target.scrollTop) {
+        scrollTop.value = target.scrollTop;
+        emit('scroll-change', target.scrollTop);
+      }
     };
 
     const listStats = computed(() => {
@@ -426,7 +457,17 @@ export default defineComponent({
       StringUtil.formatFileSize(currentDirectoryTotalSize.value),
     );
 
-    const tableLocale = computed(() => (props.loading ? { emptyText: ' ' } : undefined));
+    const listErrorLabel = computed(() => {
+      if (props.listError === 'REQUEST_CANCELLED') return '读取已停止；保留已有结果';
+      if (props.listError === 'ACCESS_DENIED') return '没有读取权限；保留已有结果';
+      if (props.listError === 'INVALID_FILE_PAGE') return '分页响应无效；未改变缓存范围';
+      return '读取失败；保留已有结果';
+    });
+    const tableLocale = computed(() => ({ emptyText: props.loading ? ' '
+      : props.searchKeyword ? '当前缓存内没有匹配项；未搜索整个目录'
+        : props.listStatus === 'ready' && props.windowStartPage === 0 && !props.cachedRowCount ? '此目录为空'
+          : props.listStatus === 'error' ? '本次读取未完成，请重试'
+            : '当前批次没有条目；目录可能还有后续批次' }));
 
     const getFileIconInfo = (filename: string) => {
       const ext = (filename.includes('.') ? filename.slice(filename.lastIndexOf('.') + 1) : '').toLowerCase();
@@ -449,24 +490,15 @@ export default defineComponent({
       return { icon: FileOutlined, color: '#8c8c8c' };
     };
 
-    const fileIconCache = new Map<string, any>();
-    const getFileIcon = (filename: string) => {
-      const ext = (filename.includes('.') ? filename.slice(filename.lastIndexOf('.') + 1) : '').toLowerCase();
-      const key = ext || filename;
-      const cached = fileIconCache.get(key);
-      if (cached) return cached;
-      const icon = getFileIconInfo(filename).icon;
-      fileIconCache.set(key, icon);
-      return icon;
-    };
+    const getFileIcon = (filename: string) => getFileIconInfo(filename).icon;
 
-    const tableColumns: TableColumnType<ObjectInfo>[] = [
-      { title: '文件名', dataIndex: 'name', key: 'name', ellipsis: true },
+    const tableColumns = computed<TableColumnType<ObjectInfo>[]>(() => [
+      { title: '文件名', dataIndex: 'name', key: 'name', ellipsis: true, width: props.compact ? 180 : undefined },
       {
         title: '文件大小',
         dataIndex: 'size',
         key: 'size',
-        width: 120,
+        width: props.compact ? 90 : 120,
         ellipsis: false,
         customRender: (opt: any) => {
           const size = opt.record.size;
@@ -477,21 +509,26 @@ export default defineComponent({
         title: '更新时间',
         dataIndex: 'lastModified',
         key: 'lastModified',
-        width: 180,
+        width: props.compact ? 150 : 180,
         ellipsis: false,
         customRender: (opt: any) => {
           const date = opt.record.lastModified;
           return date ? StringUtil.formatDate(date) : '-';
         },
       },
-      { title: '操作', dataIndex: 'action', key: 'action', width: 150 },
-    ];
+      { title: '操作', dataIndex: 'action', key: 'action', width: props.compact ? 120 : 150 },
+    ].filter(column => !props.browseOnly || column.dataIndex !== 'action'));
 
     const tableRowSelection = computed(() => ({
       selectedRowKeys: props.selectedRowKeys,
       onChange: (selectedRowKeys: Array<string | number>, selectedRows: ObjectInfo[]) => {
-        emit('update:selectedRowKeys', selectedRowKeys);
-        emit('selection-change', selectedRowKeys, selectedRows);
+        const keys = mergeVisibleSelection(props.selectedRowKeys.map(String), visibleSource.value, selectedRowKeys.map(String));
+        if (!keys) {
+          emit('selection-change', [...new Set([...props.selectedRowKeys, ...selectedRowKeys])], selectedRows);
+          return;
+        }
+        emit('update:selectedRowKeys', keys);
+        emit('selection-change', keys, selectedRows);
       },
       onSelect: (
         record: ObjectInfo,
@@ -598,6 +635,10 @@ export default defineComponent({
       tableColumns,
       tableLocale,
       visibleSource,
+      fileEntryKey,
+      tableComponents,
+      safePageSize,
+      listErrorLabel,
       tableRowSelection,
       customTableRow,
       getFileIcon,
@@ -764,6 +805,8 @@ export default defineComponent({
       line-height: 20px;
       border-bottom: 1px solid var(--ant-color-fill-tertiary);
     }
+    .ant-table-tbody > tr[data-row-key] > td { height: 36px; box-sizing: border-box; }
+    .ant-table-tbody > tr[data-row-key] .file-name { white-space: nowrap; }
 
     .ant-table-tbody > tr:hover > td {
       background: var(--ant-color-bg-layout);
@@ -857,12 +900,23 @@ export default defineComponent({
   .status-bar {
     flex: 1;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     font-size: 11px;
     color: var(--ant-color-text-secondary);
     min-width: 0;
     background: inherit;
+    > button, .status-selected button {
+      border: 1px solid var(--ant-color-border-secondary, #dbe2e8);
+      border-radius: 4px;
+      padding: 2px 6px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: default; }
 
     .status-item {
       display: inline-flex;

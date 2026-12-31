@@ -1,0 +1,334 @@
+{
+  "prototypeVersion": "0.4",
+  "revision": "independent-navigation-per-storage-view",
+  "reviewedAt": "2026-11-09T11:03:51.445Z",
+  "status": "passed-with-explicit-prototype-boundaries",
+  "productionCodeModified": false,
+  "correction": "Each of the two storage views owns its own directory navigation and content region. The target tree is inside the right-hand target view. Shared source/target navigation tabs have been removed.",
+  "validation": {
+    "syntax": {
+      "passed": true,
+      "commands": [
+        "node --check docs/prototypes/file-browser-v2/prototype.mjs",
+        "node --check docs/prototypes/file-browser-v2/task-ui.mjs",
+        "node --check docs/prototypes/file-browser-v2/build.mjs"
+      ]
+    },
+    "build": {
+      "passed": true,
+      "command": "node docs/prototypes/file-browser-v2/build.mjs",
+      "sceneCount": 15,
+      "offlineOutput": "preview.html"
+    },
+    "navigationStructure": {
+      "passed": true,
+      "command": "node docs/prototypes/file-browser-v2/verify-navigation.mjs",
+      "checkCount": 37,
+      "output": "Navigation render checks: 37 passed across 15 scenes.\nRender structure only; browser interaction and native design evidence are recorded in review-report.json."
+    },
+    "specifications": {
+      "passed": true,
+      "command": "node scripts/verify-storage-specs.mjs",
+      "output": "Storage specs: 11 documents, 204 definitions, 957 references, 26 local links passed.\nChecked UTF-8, definition uniqueness, explicit reference closure, requirement-to-acceptance links and fenced code blocks. Remote URLs, anchors and semantic correctness are not checked.",
+      "scope": "Structural references and links, not real-storage or production semantic acceptance."
+    },
+    "diffCheck": {
+      "passed": true,
+      "command": "git diff --check",
+      "scope": "Tracked-file whitespace only; the prototype and specifications are untracked in this workspace."
+    }
+  },
+  "interactionVerification": {
+    "method": "Playwright with installed Google Chrome, 1440x960. Runtime actions verified directly against the HTML prototype; offline file checked separately.",
+    "checkCount": 34,
+    "checks": [
+      {
+        "name": "双存储同时显示两个目录导航",
+        "passed": true
+      },
+      {
+        "name": "各目录树均归属自身存储视图",
+        "passed": true
+      },
+      {
+        "name": "不存在源目标导航切换 Tab",
+        "passed": true
+      },
+      {
+        "name": "目标展开不改变源目录树",
+        "passed": true
+      },
+      {
+        "name": "目标展开不改变源路径与勾选",
+        "passed": true
+      },
+      {
+        "name": "目标目录点击更新目标路径",
+        "passed": true
+      },
+      {
+        "name": "目标目录仅显示直接子项",
+        "passed": true
+      },
+      {
+        "name": "目标切目录保持源路径和选择",
+        "passed": true
+      },
+      {
+        "name": "目标返回上一级不改变源",
+        "passed": true
+      },
+      {
+        "name": "目标前进恢复目标目录",
+        "passed": true
+      },
+      {
+        "name": "目标搜索只过滤目标内容",
+        "passed": true
+      },
+      {
+        "name": "源搜索不修改目标搜索",
+        "passed": true
+      },
+      {
+        "name": "收起目标导航不隐藏源导航",
+        "passed": true
+      },
+      {
+        "name": "收起目标导航不改变源视图宽度",
+        "passed": true
+      },
+      {
+        "name": "展开目标导航恢复原目录与树",
+        "passed": true
+      },
+      {
+        "name": "收起源导航不隐藏目标导航",
+        "passed": true
+      },
+      {
+        "name": "源导航可独立重新展开",
+        "passed": true
+      },
+      {
+        "name": "目标换连接重置目标路径",
+        "passed": true
+      },
+      {
+        "name": "目标换连接重置目标树和搜索",
+        "passed": true
+      },
+      {
+        "name": "目标换连接不改变源路径树与勾选",
+        "passed": true
+      },
+      {
+        "name": "15 个场景均无页面横向溢出",
+        "passed": true
+      },
+      {
+        "name": "单存储保持一个目录树与内容区",
+        "passed": true
+      },
+      {
+        "name": "Connection 栏不包含目录树",
+        "passed": true
+      },
+      {
+        "name": "单存储多层目录显示直接子项",
+        "passed": true
+      },
+      {
+        "name": "多 Tab 保留源目录和展开状态",
+        "passed": true
+      },
+      {
+        "name": "单存储打开目标后变为两个完整视图",
+        "passed": true
+      },
+      {
+        "name": "关闭目标恢复单存储而源目录保留",
+        "passed": true
+      },
+      {
+        "name": "任务管理器不显示文件目录导航",
+        "passed": true
+      },
+      {
+        "name": "任务页返回文件浏览保留路径",
+        "passed": true
+      },
+      {
+        "name": "双存储分别高亮不同目录",
+        "passed": true
+      },
+      {
+        "name": "双侧当前面包屑名称完整可见",
+        "passed": true
+      },
+      {
+        "name": "浏览器未出现未捕获异常",
+        "passed": true
+      },
+      {
+        "name": "离线原型同样显示两个独立导航",
+        "passed": true
+      },
+      {
+        "name": "离线原型目标导航可独立收起",
+        "passed": true
+      }
+    ]
+  },
+  "sceneVerification": {
+    "sceneCount": 15,
+    "checks": [
+      {
+        "key": "browse",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "compare",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "preflight",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "transfers",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "settings",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "mounts",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "uncertain",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "tasks",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "task-edit",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "task-preset",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "presets",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "task-review",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "navigation",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "compare-navigation",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      },
+      {
+        "key": "compare-target-hidden",
+        "width": 1440,
+        "height": 960,
+        "noPageOverflow": true
+      }
+    ]
+  },
+  "ardot": {
+    "fileId": "741930672666016",
+    "pageId": "3151:1",
+    "pageName": "BucketView · 双存储独立导航 v0.4",
+    "artboardCount": 12,
+    "newlyImportedNavigationArtboards": 5,
+    "unchangedArtboardsCopiedFromV03": 7,
+    "navigationArtboardIds": [
+      "3153:1",
+      "3152:1",
+      "3154:1",
+      "3155:1",
+      "3156:1"
+    ],
+    "nativeScreenshotsReviewed": 5,
+    "layoutAudit": "Reviewed directory ownership, pane widths, current path visibility and target-only collapse. Corrected native breadcrumb and copy-direction text clipping. Remaining scroll-boundary table clips, border/background overlap and blank workspace warnings are intentional.",
+    "nativeClickWiring": false,
+    "interactionEntry": "http://127.0.0.1:4320/#compare",
+    "screenshots": [
+      {
+        "key": "browse",
+        "path": "exports/v04-independent-navigation/741930672666016/screenshot-3153_1-20261109_185629571.png"
+      },
+      {
+        "key": "compare",
+        "path": "exports/v04-independent-navigation/741930672666016/screenshot-3152_1-20261109_185629571.png"
+      },
+      {
+        "key": "compare-navigation",
+        "path": "exports/v04-independent-navigation/741930672666016/screenshot-3154_1-20261109_190134066.png"
+      },
+      {
+        "key": "compare-target-hidden",
+        "path": "exports/v04-independent-navigation/741930672666016/screenshot-3155_1-20261109_185629572.png"
+      },
+      {
+        "key": "navigation",
+        "path": "exports/v04-independent-navigation/741930672666016/screenshot-3156_1-20261109_185629572.png"
+      }
+    ]
+  },
+  "boundaries": [
+    "All directory data, comparison status and execution results are fictional.",
+    "Only prototype, documentation and Ardot artifacts changed in this task; existing production edits are outside this delivery.",
+    "True remote enumeration, async request generation isolation, million-directory performance, credentials and execution remain production acceptance work.",
+    "Ardot contains editable layers, not native click wiring; complete interaction is available in the HTML companion.",
+    "The existing v0.3 task-library localStorage key is retained to preserve review drafts."
+  ],
+  "previousReview": {
+    "prototypeVersion": "0.3",
+    "revision": "inner-data-navigation-correction",
+    "reviewedAt": "2026-11-09T03:24:05.510Z",
+    "checkCount": 36,
+    "status": "passed-with-explicit-prototype-boundaries",
+    "scope": "Historical evidence; not rerun or counted as current v0.4 checks."
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "status": "passed",
+  "date": "2026-11-11T10:38:27.605Z",
+  "browser": "156.0.8078.80",
+  "checks": [
+    "Right-click selects only the unselected row; preview and properties always use the current row.",
+    "Right-click preserves multiple selection; download and delete snapshot all selected objects and require confirmation.",
+    "Blank and empty-result menus preserve selection until explicitly changed and reuse the simulated upload flow.",
+    "Directory rows open and copy container-qualified paths; object keys stay raw; clipboard denial shows a recoverable notice.",
+    "Tree menus expand without navigation, open the selected directory, and create a directory-scoped task without deleting roots.",
+    "Shift+F10 and ContextMenu keys support Home, End, arrows, Enter, Escape and focus restoration for files and tree nodes.",
+    "TanStack menus preserve off-cache selections for selected rows and clear them for a newly selected row without expanding the DOM window.",
+    "Target menus keep pane selections independent; task source is the clicked pane and its captured locations do not follow source tabs.",
+    "Comparison-filtered rows use the pane selection model; replacing an unfinished task requires confirmation and can be cancelled.",
+    "Menus close on outside clicks, source-tab changes, navigation and target disposal; stale rows cannot execute.",
+    "1024px dual-pane menus stay inside the viewport at bottom-right; light and dark portals share tokens with no external requests or page errors."
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "scope": "Context-menu front-end simulation only. No Electron, live storage, credentials, rclone or remote writes."
+}

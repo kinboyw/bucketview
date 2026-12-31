@@ -131,8 +131,6 @@ export default defineComponent({
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
           if (dirty.value) {
             emit('save', currentContent);
-            originalContent = currentContent;
-            dirty.value = false;
           }
         });
       }
@@ -284,6 +282,16 @@ export default defineComponent({
       dirty.value = false;
     };
 
+    const setContent = (next: string) => {
+      if (editor) {
+        editor.setValue(next);
+      } else {
+        currentContent = next;
+        dirty.value = currentContent !== originalContent;
+        emit('dirty-change', dirty.value);
+      }
+    };
+
     const getCurrentContent = () => currentContent;
 
     onMounted(() => {
@@ -330,7 +338,7 @@ export default defineComponent({
     });
 
     return {
-      editorContainer, loading, errorText, dirty, markSaved, getCurrentContent,
+      editorContainer, loading, errorText, dirty, markSaved, setContent, getCurrentContent,
       chunkLoading, partialInfo, loadLimitReached,
       formatSize, loadedBytes, hasMore,
       isMarkdown, markdownMode, markdownHtml,

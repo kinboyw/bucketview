@@ -1,0 +1,21 @@
+{
+  "date": "2026-11-11T10:38:40.938Z",
+  "checks": [
+    "AUD-01: raw prefixes retain leading, repeated and trailing separators and spaces; parent and breadcrumbs use exact ancestors.",
+    "AUD-02: the scope root is separate from the default location; root selection and new tabs remain correct.",
+    "AUD-02: prefix scope blocks navigation above the access root and retains the original location after rejection.",
+    "AUD-03: all-bucket connections save without a default, open a virtual root, switch buckets per pane and disable file operations at the virtual root.",
+    "AUD-04: addressing mode, enabled state and configuration lock round-trip; unlocking needs confirmation; disabled connections cannot open views.",
+    "AUD-05: download, close-window, exit-confirmation and log preferences survive settings reopen in the same session; native actions remain explicit simulations.",
+    "AUD-05: all three plugin paths expose unconfigured, invalid, simulated and stale states; reload clears preferences and plugin state.",
+    "AUD-06: uploading to a directory snapshots the destination, preserves folder-relative paths and requires renewed consent after file changes.",
+    "AUD-06: dropped files reuse the confirmation flow and directory destination; oversized file lists are rejected without partial submission.",
+    "AUD-06: invert-selection changes only the current cache filter, keeps off-cache selection and does not enumerate remote data.",
+    "AUD-06: tab menus close by tab identity rather than connection; bulk closes preserve the target; connection context opens the correct editor.",
+    "AUD-07: name, size and modified-time sorts affect only the owning cache, preserve selection identity and keep the target order independent.",
+    "Phase D: expanded system/plugin settings and menus remain within the 1024px dark viewport; no browser errors or external calls."
+  ],
+  "errors": [],
+  "external": [],
+  "browser": "156.0.8078.80"
+}

@@ -1,0 +1,172 @@
+{
+  "prototypeVersion": "0.1",
+  "specVersion": "0.5",
+  "specDate": "2026-11-08",
+  "fileId": "741930672666016",
+  "fileName": "【默认】shadcn_ui 组件库",
+  "fileUrl": "cocraft://localhost/file/741930672666016?node_id=3046%3A1",
+  "pageId": "3046:1",
+  "pageName": "BucketView · 存储工作台 v2 · 产品原型",
+  "artboardSize": {
+    "width": 1440,
+    "height": 960
+  },
+  "nativeClickWiring": false,
+  "nativeClickWiringReason": "Ardot MCP 1.1.5 batch_edit ignores reactions on FRAME; companion HTML implements click flows.",
+  "companionUrl": "http://127.0.0.1:4317/",
+  "artboards": [
+    {
+      "screen": "00",
+      "key": "guide",
+      "title": "设计导览与开发映射",
+      "nodeId": "3095:1",
+      "x": 0,
+      "y": 0,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3095_1-20261109_000313896.png"
+    },
+    {
+      "screen": "01",
+      "key": "workspace",
+      "title": "文件工作区",
+      "nodeId": "3087:1",
+      "x": 1580,
+      "y": 0,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3087_1-20261109_000313896.png"
+    },
+    {
+      "screen": "02",
+      "key": "compare",
+      "title": "目录比较",
+      "nodeId": "3088:1",
+      "x": 3160,
+      "y": 0,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3088_1-20261109_000313896.png"
+    },
+    {
+      "screen": "03",
+      "key": "preflight",
+      "title": "复制预演与批准",
+      "nodeId": "3089:1",
+      "x": 4740,
+      "y": 0,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3089_1-20261109_000313897.png"
+    },
+    {
+      "screen": "04",
+      "key": "tasks",
+      "title": "任务中心",
+      "nodeId": "3090:1",
+      "x": 0,
+      "y": 1100,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3090_1-20261109_000313897.png"
+    },
+    {
+      "screen": "05",
+      "key": "run",
+      "title": "运行详情",
+      "nodeId": "3091:1",
+      "x": 1580,
+      "y": 1100,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3091_1-20261109_000313897.png"
+    },
+    {
+      "screen": "06",
+      "key": "unknown",
+      "title": "连接丢失 · 待核对",
+      "nodeId": "3092:1",
+      "x": 3160,
+      "y": 1100,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3092_1-20261109_000313897.png"
+    },
+    {
+      "screen": "07",
+      "key": "connections",
+      "title": "连接管理",
+      "nodeId": "3078:1",
+      "x": 4740,
+      "y": 1100,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3078_1-20261109_000313897.png"
+    },
+    {
+      "screen": "08",
+      "key": "add-connection",
+      "title": "添加 S3 连接",
+      "nodeId": "3079:1",
+      "x": 0,
+      "y": 2200,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3079_1-20261109_000313897.png"
+    },
+    {
+      "screen": "09",
+      "key": "nodes",
+      "title": "执行节点",
+      "nodeId": "3093:1",
+      "x": 1580,
+      "y": 2200,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3093_1-20261109_000313898.png"
+    },
+    {
+      "screen": "10",
+      "key": "object",
+      "title": "S3 对象属性与预览",
+      "nodeId": "3094:1",
+      "x": 3160,
+      "y": 2200,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3094_1-20261109_000313898.png"
+    },
+    {
+      "screen": "11",
+      "key": "mounts",
+      "title": "挂载与缓存",
+      "nodeId": "3096:1",
+      "x": 4740,
+      "y": 2200,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3096_1-20261109_000313898.png"
+    },
+    {
+      "screen": "12",
+      "key": "audit",
+      "title": "审计日志",
+      "nodeId": "3083:1",
+      "x": 0,
+      "y": 3300,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3083_1-20261109_000313898.png"
+    },
+    {
+      "screen": "13",
+      "key": "automation",
+      "title": "自动化 · 后续规划",
+      "nodeId": "3084:1",
+      "x": 1580,
+      "y": 3300,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3084_1-20261109_000313898.png"
+    },
+    {
+      "screen": "14",
+      "key": "settings",
+      "title": "设置与迁移",
+      "nodeId": "3097:1",
+      "x": 3160,
+      "y": 3300,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3097_1-20261109_000313899.png"
+    },
+    {
+      "screen": "15",
+      "key": "states",
+      "title": "面板状态与能力边界",
+      "nodeId": "3086:1",
+      "x": 4740,
+      "y": 3300,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3086_1-20261109_000313899.png"
+    },
+    {
+      "screen": "16",
+      "key": "platform",
+      "title": "平台诊断与资源归属",
+      "nodeId": "3098:1",
+      "x": 0,
+      "y": 4400,
+      "screenshot": "exports/final-0.5/741930672666016/screenshot-3098_1-20261109_000313899.png"
+    }
+  ]
+}

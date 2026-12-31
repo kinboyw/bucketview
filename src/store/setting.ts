@@ -1,4 +1,4 @@
-import { defineStore } from "pinia";
+import { acceptHMRUpdate, defineStore } from "pinia";
 import { ConnectionColorGroup, Setting } from "../../electron/preload/types";
 
 export const defaultConnectionColorGroups: ConnectionColorGroup[] = [
@@ -106,6 +106,10 @@ export const defaultConnectionColorGroups: ConnectionColorGroup[] = [
 
 const fallbackColorGroup = defaultConnectionColorGroups[0];
 
+export const SIDEBAR_DEFAULT_WIDTH = 176;
+export const SIDEBAR_MIN_WIDTH = 152;
+export const SIDEBAR_MAX_WIDTH = 460;
+
 export const useSettingStore = defineStore('setting', {
   state: () => {
     const data: Setting = {
@@ -119,6 +123,7 @@ export const useSettingStore = defineStore('setting', {
       transferConcurrency: 3,
       closeBehavior: 'hide',
       confirmBeforeExit: true,
+      sidebarWidth: SIDEBAR_DEFAULT_WIDTH,
       connectionColorGroupId: fallbackColorGroup.id,
       customConnectionColorGroups: [],
     }
@@ -173,6 +178,14 @@ export const useSettingStore = defineStore('setting', {
     setConfirmBeforeExit(enabled: boolean) {
       this.confirmBeforeExit = enabled;
     },
+    setSidebarWidth(width: number) {
+      const numeric = Number(width);
+      if (!Number.isFinite(numeric)) return;
+      this.sidebarWidth = Math.max(
+        SIDEBAR_MIN_WIDTH,
+        Math.min(SIDEBAR_MAX_WIDTH, Math.round(numeric)),
+      );
+    },
     setConnectionColorGroup(id: string) {
       this.connectionColorGroupId = id;
     },
@@ -204,3 +217,7 @@ export const useSettingStore = defineStore('setting', {
     storage: localStorage,
   }
 })
+
+if (import.meta.hot) {
+  import.meta.hot.accept(acceptHMRUpdate(useSettingStore, import.meta.hot));
+}

@@ -56,6 +56,13 @@ export interface PreviewTextSaveRequest {
   content: string;
 }
 
+export interface PreviewTextSaveResult {
+  previewId: string;
+  success: boolean;
+  error?: string;
+  eTag?: string;
+}
+
 export interface PreviewDownloadRequest {
   previewId: string;
 }
@@ -99,6 +106,18 @@ export interface MountTarget {
   autoMount?: boolean;
 }
 
+export interface ListObjectsTarget {
+  readonly connectionId: string;
+  readonly bucket: string;
+  readonly pathPrefix: string;
+}
+
+export interface ListObjectsOptions {
+  abortSignal?: AbortSignal;
+  target?: ListObjectsTarget;
+  pageSize?: number;
+}
+
 export interface Storage {
   /** 名称 全局唯一 */
   name: string;
@@ -120,7 +139,7 @@ export interface Storage {
   /** 检查远程对象是否存在及元数据 */
   headObject: (objectName: string) => Promise<HeadObjectResponse>;
   /** 获取对象列表 */
-  listObjects: (prefix: string, nextContinuationToken: string | null, options?: { abortSignal?: AbortSignal }) => Promise<ListObjectsResponse>;
+  listObjects: (prefix: string, nextContinuationToken: string | null, options?: ListObjectsOptions) => Promise<ListObjectsResponse>;
   /** 删除对象 */
   deleteObject: (objectNames: string[]) => Promise<DeleteObjectResponse>;
   /** 签名对象 */
@@ -140,6 +159,9 @@ export interface TrafficStats {
 }
 
 export interface PreloadStorage {
+  openBrowseSession: (connection: Connection) => string;
+  closeBrowseSession: (sessionId: string) => void;
+  listBrowseObjects: (sessionId: string, prefix: string, cursor: string | null, options: ListObjectsOptions) => Promise<ListObjectsResponse>;
   emit: (event: string, ...args: any[]) => void;
   on: (event: string, listener: (...args: any[]) => void) => void;
   getTrafficStats: () => TrafficStats;
@@ -150,7 +172,7 @@ export interface PreloadStorage {
   getObject: (key: string, options: TransferObjectOption) => void;
   putObject: (key: string, options: TransferObjectOption) => void;
   headObject: (key: string, objectName: string) => Promise<HeadObjectResponse>;
-  listObjects: (key: string, prefix: string, nextContinuationToken: string | null, options?: { abortSignal?: AbortSignal }) => Promise<ListObjectsResponse>;
+  listObjects: (key: string, prefix: string, nextContinuationToken: string | null, options?: ListObjectsOptions) => Promise<ListObjectsResponse>;
   deleteObject: (key: string, objectNames: string[]) => Promise<DeleteObjectResponse>;
   signObject: (key: string, objectName: string) => Promise<SignObjectResponse>;
   createDirectory: (key: string, prefix: string) => Promise<CreateDirectoryResponse>;
@@ -227,6 +249,8 @@ export interface PreloadPreviewWindow {
   onData: (listener: (payload: PreviewWindowPayload) => void) => () => void;
   saveText: (request: PreviewTextSaveRequest) => void;
   onSaveText: (listener: (request: PreviewTextSaveRequest) => void) => () => void;
+  reportSaveTextResult?: (result: PreviewTextSaveResult) => void;
+  onSaveTextResult?: (listener: (result: PreviewTextSaveResult) => void) => () => void;
   requestDownload: (request: PreviewDownloadRequest) => void;
   onRequestDownload: (listener: (request: PreviewDownloadRequest) => void) => () => void;
 }
@@ -400,6 +424,7 @@ export interface Setting {
   transferConcurrency?: number;
   closeBehavior?: 'hide' | 'exit';
   confirmBeforeExit?: boolean;
+  sidebarWidth?: number;
   connectionColorGroupId?: string;
   customConnectionColorGroups?: ConnectionColorGroup[];
 }
@@ -441,6 +466,7 @@ export interface VfsRefreshVerifiedResult {
 export interface PreloadFuse {
   checkMount: (mountpoint: string | undefined, retry?: number) => Promise<boolean>;
   availableDriveLetters: () => string[];
+  getDriveSnapshot?: () => Promise<{ status: 'complete' | 'unavailable'; drives: DriveDataInterface[]; errorCode: string | null }>;
   getMountStatus: (mountTarget: MountTarget) => Promise<FuseMountStatusResponse>;
   syncAutoMount: (connection: Connection, mountTarget: MountTarget) => Promise<void>;
   driveList: () => Promise<string[]>;

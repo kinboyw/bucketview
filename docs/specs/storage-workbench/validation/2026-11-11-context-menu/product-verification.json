@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "date": "2026-11-11T08:52:34.540Z",
+  "browser": "156.0.8078.80",
+  "checks": [
+    "Task editor validates names and numeric bounds; saving configuration does not submit a run.",
+    "Presets create independent drafts; scope changes require confirmation; failed preflight cannot submit; sync and unknown runs need explicit approval.",
+    "Preset names are unique; location presets still require scope confirmation; cancelling draft replacement preserves edits; saving a connection invalidates an open review.",
+    "Comparison is explicitly simulated and invalidates on navigation; browser drafts and submitted runs do not follow source tabs.",
+    "Object preview, properties, simulated sharing, upload, download, deletion and cancellation have complete dialog and run flows without remote writes.",
+    "Full-screen settings preserve four categories; connection forms reject embedded secrets and out-of-scope defaults; saved S3 connections open in the browser.",
+    "Protocol-specific forms do not force S3 buckets onto SFTP; closing dirty settings needs confirmation; unsupported protocols cannot open fake browser views.",
+    "Nodes, mounts, audit search/export, automation scope, platform diagnostics and abnormal-state entry points are reachable and actionable.",
+    "Deleting a connection closes all of its source tabs and target, without deleting immutable run snapshots.",
+    "1024px forms remain within panels; dark portals use shared tokens; reload clears drafts, new connections, runs and theme; no page errors or external calls."
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "scope": "Front-end simulation only. No Electron, live storage, real credentials, rclone or mount integration."
+}

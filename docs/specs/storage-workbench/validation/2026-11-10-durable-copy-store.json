@@ -1,0 +1,167 @@
+{
+  "specVersion": "0.10",
+  "startedAt": "2026-11-10T02:09:35.475Z",
+  "completedAt": "2026-11-10T02:09:38.995Z",
+  "status": "passed",
+  "evidence": [
+    "M",
+    "L"
+  ],
+  "passed": 33,
+  "checks": [
+    {
+      "name": "native SQLite loads in an Electron worker thread",
+      "status": "passed"
+    },
+    {
+      "name": "relative and memory database paths are rejected",
+      "status": "passed"
+    },
+    {
+      "name": "missing data directory has no cwd fallback",
+      "status": "passed"
+    },
+    {
+      "name": "foreign SQLite databases remain unchanged",
+      "status": "passed"
+    },
+    {
+      "name": "future schema is rejected without downgrade",
+      "status": "passed"
+    },
+    {
+      "name": "a view-only foreign database is not treated as empty",
+      "status": "passed"
+    },
+    {
+      "name": "non-database errors do not echo paths or contents",
+      "status": "passed"
+    },
+    {
+      "name": "trusted approval storage does not enqueue a run",
+      "status": "passed"
+    },
+    {
+      "name": "approval registration is idempotent",
+      "status": "passed"
+    },
+    {
+      "name": "approval ID cannot be rebound or extended",
+      "status": "passed"
+    },
+    {
+      "name": "request secrets and unsupported options are rejected",
+      "status": "passed"
+    },
+    {
+      "name": "malformed context does not poison the database",
+      "status": "passed"
+    },
+    {
+      "name": "approval digest must match the compiled specification",
+      "status": "passed"
+    },
+    {
+      "name": "expired approvals cannot be recorded",
+      "status": "passed"
+    },
+    {
+      "name": "acceptance persists run stage intent audit and approval atomically",
+      "status": "passed"
+    },
+    {
+      "name": "repeated request returns the original run",
+      "status": "passed"
+    },
+    {
+      "name": "request reuse with a different digest is rejected",
+      "status": "passed"
+    },
+    {
+      "name": "approval consumption prevents another request",
+      "status": "passed"
+    },
+    {
+      "name": "approval and history lookups are actor-scoped",
+      "status": "passed"
+    },
+    {
+      "name": "unknown approval does not create a run",
+      "status": "passed"
+    },
+    {
+      "name": "approval expiration is rechecked during acceptance",
+      "status": "passed"
+    },
+    {
+      "name": "graceful worker restart preserves immutable run facts",
+      "status": "passed"
+    },
+    {
+      "name": "forced worker restart preserves the not-submitted phase",
+      "status": "passed"
+    },
+    {
+      "name": "concurrent workers deduplicate the same request",
+      "status": "passed"
+    },
+    {
+      "name": "keyset pages preserve equal-time ordering without duplicates",
+      "status": "passed"
+    },
+    {
+      "name": "keyset pagination uses the history index and bounded pages",
+      "status": "passed"
+    },
+    {
+      "name": "raw SQL and unknown metadata have no worker entry",
+      "status": "passed"
+    },
+    {
+      "name": "transaction failure rolls back every acceptance side effect",
+      "status": "passed"
+    },
+    {
+      "name": "committed acceptance survives termination before a normal reply",
+      "status": "passed"
+    },
+    {
+      "name": "upload and download specifications retain their explicit local node",
+      "status": "passed"
+    },
+    {
+      "name": "accepted records survive termination of an entire Electron process",
+      "status": "passed"
+    },
+    {
+      "name": "ordinary history and stored specifications contain no credential payloads",
+      "status": "passed"
+    },
+    {
+      "name": "stored specification digest corruption blocks acceptance",
+      "status": "passed"
+    }
+  ],
+  "platform": "win32",
+  "electronVersion": "30.5.1",
+  "nodeVersion": "v20.16.0",
+  "modulesVersion": "123",
+  "sqliteVersion": "3.53.1",
+  "strictTypeScript": true,
+  "hashes": {
+    "electron/common/storage-workbench/copy-spec.ts": "6780b5b772c76ee1ddcfb1c57ac39966c3c04ee58f78908a8e570a4791757bd0",
+    "electron/common/storage-workbench/durable-copy.ts": "7e8b2e08b9b15d5653726a4ad0b821fbfa9b4dd6d892ed88f8a4d82bcf25e8d9",
+    "electron/main/storage-workbench/durable-copy-store.ts": "c6b15f4b384dbfd1b1a87758a208e9097b96a3262626bf27dcb81b83a9182657",
+    "electron/main/storage-workbench/durable-copy-worker.ts": "4f4b3e657987eeb54c376b758d74eddbc4f24353f63df7364190a7d6cd0b836c",
+    "scripts/fixtures/durable-copy-store.cjs": "162037e641b4ccd27e62c9098c04b1a3e4ebb6736f2a352848c50731b3018c6b",
+    "scripts/verify-durable-copy-store.mjs": "6736c76defb813ae1435b4323c44dd1ad70ef0523077ff6c7629386d9365d61d"
+  },
+  "acceptance": [
+    "AT-086",
+    "AT-087",
+    "AT-096",
+    "AT-098"
+  ],
+  "releaseGatesPassed": false,
+  "scope": "Isolated worker-thread SQLite repository with trusted approval fixtures. No production authorization, preview approval service, application IPC, queue switch, engine submission, GUI, S3 transfer, complete restart recovery or packaging proof."
+}

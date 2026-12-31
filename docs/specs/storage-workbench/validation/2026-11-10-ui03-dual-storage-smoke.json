@@ -1,0 +1,262 @@
+{
+  "date": "2026-11-10",
+  "scope": "controlled renderer fixtures; not real S3 or trusted main-process authorization",
+  "viewport": {
+    "width": 1440,
+    "height": 960
+  },
+  "unitChecks": {
+    "readOnlyBrowser": 11,
+    "workspaceSession": 20,
+    "directoryNavigation": 25,
+    "fileListWindow": 19,
+    "s3BrowseContext": 11
+  },
+  "checks": {
+    "typecheck": "passed",
+    "buildApp": "passed",
+    "storageSpecs": "passed",
+    "diffWhitespace": "passed"
+  },
+  "dualStorage": {
+    "checks": [
+      {
+        "name": "two complete views own separate local navigation trees",
+        "pass": true
+      },
+      {
+        "name": "paths filters and selections remain pane-local",
+        "pass": true
+      },
+      {
+        "name": "same-connection source tabs preserve the target identity and complete state",
+        "pass": true
+      },
+      {
+        "name": "target tree visibility survives source switching without resizing the source",
+        "pass": true
+      },
+      {
+        "name": "target history and direct path reveal work independently",
+        "pass": true
+      },
+      {
+        "name": "target denied branch retries without resetting source",
+        "pass": true
+      },
+      {
+        "name": "source tab switch does not cancel an unchanged target request",
+        "pass": true
+      },
+      {
+        "name": "target replacement closes the old session and rejects its late branch response",
+        "pass": true
+      },
+      {
+        "name": "target pagination remains bounded and survives source tabs",
+        "cacheLimit": 1000,
+        "domRows": 31,
+        "pass": true
+      },
+      {
+        "name": "traditional target paging resets its page after a local filter without changing source search",
+        "pass": true
+      },
+      {
+        "name": "target has no mutation actions and handles drop and refresh locally",
+        "writes": 0,
+        "pass": true
+      },
+      {
+        "name": "late target file page cannot replace a new target connection",
+        "pass": true
+      },
+      {
+        "name": "1440px workbench does not overflow the page",
+        "width": 1440,
+        "scrollWidth": 1440,
+        "pass": true
+      },
+      {
+        "name": "both views remain mounted with readable target controls in dark theme",
+        "views": 2,
+        "lightButtonColor": "rgb(0, 0, 0)",
+        "darkButtonColor": "rgba(254, 254, 254, 0.85)",
+        "pass": true
+      },
+      {
+        "name": "closing target releases its read-only client without changing the source",
+        "pass": true
+      },
+      {
+        "name": "virtual target browses buckets and returns to connection root",
+        "pass": true
+      },
+      {
+        "name": "target connection revision reloads only target browse state",
+        "pass": true
+      },
+      {
+        "name": "closing and reopening the last source does not unmount the target",
+        "pass": true
+      },
+      {
+        "name": "disabling target connection closes its session without closing source",
+        "pass": true
+      },
+      {
+        "name": "same-connection source and target remain separate with explicit browse scope",
+        "requestCount": 46,
+        "writes": 0,
+        "pass": true
+      }
+    ],
+    "pageErrors": [],
+    "consoleErrors": []
+  },
+  "sourceFileList": {
+    "checks": [
+      {
+        "name": "one hundred thousand item fixture loads only one requested batch",
+        "fixtureItems": 100000,
+        "initialRows": 200,
+        "pass": true
+      },
+      {
+        "name": "cache evicts oldest page without dropping selection references",
+        "cachedRows": 1000,
+        "pages": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "pass": true
+      },
+      {
+        "name": "oversized viewport keeps DOM budget and last cached row reachable",
+        "tbodyRows": 199,
+        "pass": true
+      },
+      {
+        "name": "incomplete selected metadata blocks batch operations without narrowing selection",
+        "pass": true
+      },
+      {
+        "name": "evicted earlier page can be read again with selection restored",
+        "pass": true
+      },
+      {
+        "name": "failed page preserves rows and retry uses same continuation",
+        "pass": true
+      },
+      {
+        "name": "nonadvancing cursor is rejected without replacing cached rows",
+        "pass": true
+      },
+      {
+        "name": "stop preserves continuation and rejects late response before retry",
+        "pass": true
+      },
+      {
+        "name": "late file page cannot paint another tab or replace restored window",
+        "pass": true
+      },
+      {
+        "name": "filter states its cache-only scope instead of claiming directory absence",
+        "pass": true
+      },
+      {
+        "name": "tab restores virtual scroll offset without restarting paged listing",
+        "pass": true
+      },
+      {
+        "name": "first-page error is not empty directory; oversized saved page size is clamped",
+        "pass": true
+      },
+      {
+        "name": "empty partial page remains navigable to later file rows",
+        "pass": true
+      },
+      {
+        "name": "same-name file and virtual directory have separate DOM and selection keys",
+        "pass": true
+      },
+      {
+        "name": "only complete first-page empty response proves empty directory",
+        "pass": true
+      },
+      {
+        "name": "fixture run has no page errors console errors or write submissions",
+        "pass": true
+      }
+    ],
+    "pageErrors": [],
+    "consoleErrors": []
+  },
+  "sourceDirectoryNavigation": {
+    "checks": [
+      {
+        "name": "navigation belongs to storage view, not connection sidebar",
+        "pass": true
+      },
+      {
+        "name": "multilevel expansion selects deep content",
+        "path": "alpha/nested/deep",
+        "pass": true
+      },
+      {
+        "name": "hide and show preserve path and expanded ancestors",
+        "pass": true
+      },
+      {
+        "name": "same connection tabs isolate path search and expansion",
+        "tabs": 2,
+        "pass": true
+      },
+      {
+        "name": "empty partial page remains pageable",
+        "cursor": "next",
+        "pass": true
+      },
+      {
+        "name": "denied branch retries without removing siblings",
+        "pass": true
+      },
+      {
+        "name": "late branch cannot paint another tab or revive cancelled branch",
+        "pass": true
+      },
+      {
+        "name": "direct deep path loads previously unloaded ancestors",
+        "pass": true
+      },
+      {
+        "name": "reactive connection revision reloads active root",
+        "pass": true
+      },
+      {
+        "name": "explicit browse targets and no page or console errors",
+        "requestCount": 46,
+        "pass": true
+      },
+      {
+        "name": "directory navigation has distinct light dark and selected states",
+        "light": {
+          "background": "rgb(255, 255, 255)",
+          "text": "rgb(51, 65, 85)",
+          "selected": "rgb(244, 246, 248)"
+        },
+        "dark": {
+          "background": "rgb(20, 20, 20)",
+          "text": "rgb(226, 232, 240)",
+          "selected": "rgb(39, 52, 59)"
+        },
+        "pass": true
+      }
+    ],
+    "pageErrors": [],
+    "consoleErrors": []
+  }
+}

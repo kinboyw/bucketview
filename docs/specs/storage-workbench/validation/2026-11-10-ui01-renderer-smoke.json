@@ -1,0 +1,61 @@
+{
+  "date": "2026-11-10",
+  "stage": "UI-01-partial",
+  "execution": "Node REPL with Playwright and isolated headless installed Chrome",
+  "application": "npm run build:app output",
+  "adapter": "fictional preload native/storage fixtures; no storage network or write operations",
+  "checks": [
+    {
+      "name": "legacy config does not reopen tabs",
+      "tabCount": 0,
+      "connectionCount": 1,
+      "pass": true
+    },
+    {
+      "name": "same connection opens two source tabs",
+      "tabTitles": [
+        "Fixture A · alpha",
+        "Fixture A · beta"
+      ],
+      "distinctAccessibleNames": true,
+      "pass": true
+    },
+    {
+      "name": "A1 restores directory search and selection",
+      "directory": "alpha",
+      "search": "alpha",
+      "checkedRows": 1,
+      "pass": true
+    },
+    {
+      "name": "late A1 response cannot paint A2",
+      "search": "beta",
+      "staleRows": 0,
+      "currentBetaRows": 1,
+      "pass": true
+    },
+    {
+      "name": "closing A1 preserves A2",
+      "tabCount": 1,
+      "tabTitle": "Fixture A · beta",
+      "search": "beta",
+      "pass": true
+    },
+    {
+      "name": "renderer reload retains connection but not workspace",
+      "tabCount": 0,
+      "connectionCount": 1,
+      "listRequestCount": 0,
+      "pass": true
+    }
+  ],
+  "pageErrors": [],
+  "consoleErrors": [],
+  "notEstablished": [
+    "Electron process restart and abnormal exit",
+    "real S3 integration",
+    "dual StorageView renderer",
+    "trusted main-process browse context",
+    "complete AT-079 or AT-083 acceptance"
+  ]
+}

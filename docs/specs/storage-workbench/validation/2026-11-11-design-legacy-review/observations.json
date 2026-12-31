@@ -1,0 +1,79 @@
+{
+  "date": "2026-11-11T09:28:20.979Z",
+  "browser": "156.0.8078.80",
+  "url": "http://127.0.0.1:4350/",
+  "status": "review-with-open-gaps",
+  "observations": [
+    {
+      "id": "RAW-01",
+      "status": "gap-reproduced",
+      "action": "Enter //audit// in the S3 directory path.",
+      "expected": "//audit//",
+      "actual": "audit/"
+    },
+    {
+      "id": "RAW-02",
+      "status": "gap-reproduced",
+      "action": "Navigate up from projects//nested/.",
+      "expected": "projects//",
+      "actual": "projects/"
+    },
+    {
+      "id": "ROOT-01",
+      "status": "gap-reproduced",
+      "action": "Use bucket scope, default path projects/, then navigate to bucket root.",
+      "expected": "Bucket tree root remains the bucket scope root; default path only selects its initial location.",
+      "initialTreeRoot": [
+        "assets-production",
+        "projects/"
+      ],
+      "currentPath": "",
+      "currentTreeRoot": [
+        "assets-production",
+        "projects/"
+      ],
+      "selectedTreeNodes": 0
+    },
+    {
+      "id": "BUCKET-01",
+      "status": "gap-reproduced",
+      "action": "Save all-authorized-buckets scope with an initial default bucket.",
+      "expected": "Each pane can choose another authorized bucket without editing the connection.",
+      "actualPaneBucketSelectorCount": 0,
+      "treeRoot": [
+        "assets-production",
+        ""
+      ]
+    },
+    {
+      "id": "BUCKET-02",
+      "status": "gap-reproduced",
+      "action": "Use all-authorized-buckets scope without a default bucket.",
+      "expected": "A virtual bucket root is available, or the unsupported state is explicitly modelled.",
+      "actual": "S3 配置无效：检查端点（不得包含凭据或查询参数）、Bucket、范围和默认位置。默认位置必须位于访问范围内。"
+    },
+    {
+      "id": "SETTINGS-01",
+      "status": "ui-not-covered",
+      "expected": [
+        "Default download directory",
+        "Hide versus exit",
+        "Exit confirmation",
+        "Application log viewer and directory"
+      ],
+      "actual": "系统设置\n\n设置仅保留在本次会话；工作区与未保存草稿不跨重启恢复。\n\n列表渲染窗口\n现有受控窗口\nTanStack Virtual\n模拟读取延迟\n80ms\n1200ms（竞争与取消测试）\n外观\n浅色\n深色\n日志级别\n信息\n调试（模拟）\n下次读取模拟失败\n\n两个渲染窗口复用同一缓存与选择模型。每页 200，缓存上限 1000，不在 DOM 渲染全部数据。\n\n开发诊断 · CDP / MCP\n\n当前浏览器 Demo 不开启 CDP 端口。Electron 的本机 CDP 发现与安全合同沿用已有设计；MCP 接入后置。\n\n调试接口不得默认暴露公网，禁止通过此 UI 接收远程调试令牌。\n\n查看平台与诊断边界"
+    },
+    {
+      "id": "PLUGINS-01",
+      "status": "ui-not-covered",
+      "expected": [
+        "rclone tool status and configured path",
+        "WinFsp availability",
+        "mpv availability and playback options"
+      ],
+      "actual": "扩展插件\n协议能力扩展\n\nS3 浏览与传输界面优先。SFTP / WebDAV / 本机配置可演示，真实能力须通过协议合同。\n\n启用实验扩展展示（仅会话）\n\n未启用实验展示。\n\nMCP Server\n\n后续基于统一命令边界扩展，读与写分离。危险命令仍须用户批准，不把 CDP 当作业务授权。"
+    }
+  ],
+  "errors": [],
+  "scope": "Local browser simulation. These observations do not prove Electron or real-provider behavior. No production entry was changed."
+}

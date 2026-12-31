@@ -1,0 +1,13 @@
+{
+  "status": "passed",
+  "date": "2026-11-11T08:53:06.545Z",
+  "url": "http://127.0.0.1:4350/",
+  "httpStatus": 200,
+  "browser": "156.0.8078.80",
+  "checks": [
+    "Development preview renders the new context menu.",
+    "Properties uses the selected object."
+  ],
+  "errors": [],
+  "scope": "Browser front-end simulation only."
+}

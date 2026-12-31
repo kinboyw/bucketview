@@ -5,6 +5,7 @@ import {
   CreateDirectoryResponse,
   TransferObjectOption,
   ListObjectsResponse,
+  ListObjectsOptions,
   SignObjectResponse,
 } from '../types';
 import { Transfer } from './transfer';
@@ -58,7 +59,7 @@ export class StorageBridge extends EventEmitter{
       });
     }
 
-    listObjects(key: string, prefix: string, startAfter: string, options?: { abortSignal?: AbortSignal }): Promise<ListObjectsResponse> {
+    listObjects(key: string, prefix: string, startAfter: string, options?: ListObjectsOptions): Promise<ListObjectsResponse> {
       return this.storages[key]?.listObjects(prefix, startAfter, options);
     }
 

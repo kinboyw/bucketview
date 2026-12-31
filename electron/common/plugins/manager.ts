@@ -10,7 +10,11 @@ import { isWinFspInstalled, downloadAndInstallWinFsp, WINFSP_VERSION } from '../
 import Store from 'electron-store';
 import { logger } from '../logger';
 
-const store = new Store();
+let pluginStoreInstance: Store | null = null;
+const getPluginStore = (): Store => {
+  if (!pluginStoreInstance) pluginStoreInstance = new Store();
+  return pluginStoreInstance;
+};
 
 const PLUGIN_CONFIG_STORE_KEY = 'app.plugins';
 
@@ -32,7 +36,7 @@ export class PluginManager {
 
   private getStoredConfig(id: PluginId): StoredPluginConfig {
     try {
-      const all = store.get(PLUGIN_CONFIG_STORE_KEY, {}) as Record<string, StoredPluginConfig>;
+      const all = getPluginStore().get(PLUGIN_CONFIG_STORE_KEY, {}) as Record<string, StoredPluginConfig>;
       return all[id] || {};
     } catch {
       return {};
@@ -41,9 +45,9 @@ export class PluginManager {
 
   private setStoredConfig(id: PluginId, data: Partial<StoredPluginConfig>): void {
     try {
-      const all = store.get(PLUGIN_CONFIG_STORE_KEY, {}) as Record<string, StoredPluginConfig>;
+      const all = getPluginStore().get(PLUGIN_CONFIG_STORE_KEY, {}) as Record<string, StoredPluginConfig>;
       all[id] = { ...(all[id] || {}), ...data };
-      store.set(PLUGIN_CONFIG_STORE_KEY, all);
+      getPluginStore().set(PLUGIN_CONFIG_STORE_KEY, all);
     } catch (e) {
       logger.error('plugins', `Failed to save plugin config: ${id}`, e);
     }
@@ -91,7 +95,11 @@ export class PluginManager {
     const customPath = (stored.customPath || '').trim();
 
     const userDataDir = app.getPath('userData');
-    const resourcesDir = process.env.VITE_DEV_SERVER_URL ? app.getAppPath() : path.dirname(app.getAppPath());
+    const resourcesDir = app.isPackaged
+      ? process.resourcesPath
+      : process.env.DIST
+        ? path.resolve(process.env.DIST, '..')
+        : app.getAppPath();
 
     let status: PluginMeta['status'] = 'missing';
     let source: PluginMeta['source'] = undefined;
@@ -157,7 +165,11 @@ export class PluginManager {
     const customPath = (stored.customPath || '').trim();
 
     const userDataDir = app.getPath('userData');
-    const resourcesDir = process.env.VITE_DEV_SERVER_URL ? app.getAppPath() : path.dirname(app.getAppPath());
+    const resourcesDir = app.isPackaged
+      ? process.resourcesPath
+      : process.env.DIST
+        ? path.resolve(process.env.DIST, '..')
+        : app.getAppPath();
 
     let status: PluginMeta['status'] = 'missing';
     let source: PluginMeta['source'] = undefined;
@@ -260,7 +272,11 @@ export class PluginManager {
     const stored = this.getStoredConfig('rclone');
     const pathCandidate = preferredPath || stored.customPath || '';
     const userDataDir = app.getPath('userData');
-    const resourcesDir = process.env.VITE_DEV_SERVER_URL ? app.getAppPath() : path.dirname(app.getAppPath());
+    const resourcesDir = app.isPackaged
+      ? process.resourcesPath
+      : process.env.DIST
+        ? path.resolve(process.env.DIST, '..')
+        : app.getAppPath();
 
     const result = await ensureRcloneBinary({
       userDataDir,
@@ -319,7 +335,7 @@ export class PluginManager {
 
     const userDataDir = app.getPath('userData');
 
-    // 优先：直接通过官方 release zip 下载并解压到 userData/bin/mpv/（与 rclone 行为完全一致，不依赖 winget/brew）
+    // 仅通过受控便携版 zip 下载并解压到 userData/bin/mpv/，不再静默回退 winget/brew。
     try {
       logger.info('plugins', 'Attempting direct HTTP download for MPV portable zip...');
       const downloadResult = await downloadAndExtractMpv(userDataDir);
@@ -327,76 +343,14 @@ export class PluginManager {
         logger.info('plugins', 'ensureMpv direct download success', downloadResult);
         return downloadResult;
       }
-      logger.warn('plugins', 'Direct MPV download failed, attempting system package manager fallback...', downloadResult.message);
+      logger.warn('plugins', 'Direct MPV download failed', downloadResult.message);
     } catch (e: any) {
-      logger.warn('plugins', 'Direct MPV download exception, fallback to system manager', e?.message);
-    }
-
-    const isWin = process.platform === 'win32';
-    const isMac = process.platform === 'darwin';
-
-    if (isWin) {
-      // 备选降级：若系统刚好有 winget 则尝试静默安装
-      const localAppData = process.env.LOCALAPPDATA || '';
-      const wingetCandidate = path.join(localAppData, 'Microsoft', 'WindowsApps', 'winget.exe');
-      if (fs.existsSync(wingetCandidate)) {
-        try {
-          logger.info('plugins', 'Fallback: Attempting silent MPV install via winget...', { wingetCandidate });
-          await new Promise<void>((resolve, reject) => {
-            execFile(
-              wingetCandidate,
-              ['install', '--id', 'shinchiro.mpv', '-e', '--accept-source-agreements', '--accept-package-agreements', '--silent'],
-              { windowsHide: true, timeout: 180000 },
-              (err) => {
-                if (err) reject(err);
-                else resolve();
-              }
-            );
-          });
-          const recheck = await this.getMpvMeta();
-          if (recheck.status === 'ready' && recheck.executablePath) {
-            return {
-              success: true,
-              path: recheck.executablePath,
-              source: recheck.source,
-              version: recheck.version,
-            };
-          }
-        } catch (e: any) {
-          logger.warn('plugins', 'winget install failed', e?.message);
-        }
-      }
-    } else if (isMac) {
-      // macOS 备选降级：homebrew
-      const brewCandidate = '/opt/homebrew/bin/brew';
-      const brewPath = fs.existsSync(brewCandidate) ? brewCandidate : (fs.existsSync('/usr/local/bin/brew') ? '/usr/local/bin/brew' : null);
-      if (brewPath) {
-        try {
-          logger.info('plugins', 'Fallback: Attempting brew install mpv...');
-          await new Promise<void>((resolve, reject) => {
-            execFile(brewPath, ['install', 'mpv'], { timeout: 180000 }, (err) => {
-              if (err) reject(err);
-              else resolve();
-            });
-          });
-          const recheck = await this.getMpvMeta();
-          if (recheck.status === 'ready' && recheck.executablePath) {
-            return {
-              success: true,
-              path: recheck.executablePath,
-              source: recheck.source,
-              version: recheck.version,
-            };
-          }
-        } catch (e: any) {
-          logger.warn('plugins', 'brew install failed', e?.message);
-        }
-      }
+      logger.warn('plugins', 'Direct MPV download exception', e?.message);
     }
 
     return {
       success: false,
-      message: '自动下载与安装未完成，请检查网络或在插件设置中指定本地 mpv 路径。',
+      message: '自动下载与安装未完成，请检查网络或在插件设置中手动安装或指定本地 mpv 路径。',
     };
   }
 

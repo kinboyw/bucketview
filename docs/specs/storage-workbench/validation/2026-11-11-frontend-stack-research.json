@@ -1,0 +1,588 @@
+{
+  "schemaVersion": 1,
+  "researchDate": "2026-11-11",
+  "capturedAt": "2026-11-11T02:29:19.647Z",
+  "scope": "BucketView frontend stack selection. Documentation and primary-source metadata only. No candidate runtime benchmarks or production dependency changes.",
+  "measurements": null,
+  "repositoryBaseline": {
+    "vue": "3.5.34",
+    "antDesignVue": "4.2.6",
+    "pinia": "3.0.4",
+    "vueRouter": "4.6.4",
+    "vite": "5.4.21",
+    "typescript": "5.9.3",
+    "electron": "30.5.1",
+    "hostNode": "20.20.2",
+    "pnpm": "10.33.2"
+  },
+  "packages": [
+    {
+      "name": "vue",
+      "version": "3.5.45",
+      "license": "MIT",
+      "peerDependencies": {
+        "typescript": "*"
+      },
+      "source": "https://registry.npmjs.org/vue/latest"
+    },
+    {
+      "name": "reka-ui",
+      "version": "2.11.0",
+      "license": "MIT",
+      "peerDependencies": {
+        "vue": ">= 3.4.0"
+      },
+      "source": "https://registry.npmjs.org/reka-ui/latest"
+    },
+    {
+      "name": "@tanstack/vue-virtual",
+      "version": "3.13.52",
+      "license": "MIT",
+      "peerDependencies": {
+        "vue": "^2.7.0 || ^3.0.0"
+      },
+      "source": "https://registry.npmjs.org/%40tanstack%2Fvue-virtual/latest"
+    },
+    {
+      "name": "@tanstack/vue-table",
+      "version": "9.3.1",
+      "license": "MIT",
+      "peerDependencies": {
+        "vue": ">=3.2"
+      },
+      "engines": {
+        "node": ">=20"
+      },
+      "source": "https://registry.npmjs.org/%40tanstack%2Fvue-table/latest"
+    },
+    {
+      "name": "primevue",
+      "version": "5.0.4",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "https://registry.npmjs.org/primevue/latest"
+    },
+    {
+      "name": "react",
+      "version": "19.3.1",
+      "license": "MIT",
+      "engines": {
+        "node": ">=0.10.0"
+      },
+      "source": "https://registry.npmjs.org/react/latest"
+    },
+    {
+      "name": "react-aria-components",
+      "version": "1.22.1",
+      "license": "Apache-2.0",
+      "peerDependencies": {
+        "react": "^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1",
+        "react-dom": "^16.8.0 || ^17.0.0-rc.1 || ^18.0.0 || ^19.0.0-rc.1"
+      },
+      "source": "https://registry.npmjs.org/react-aria-components/latest"
+    },
+    {
+      "name": "svelte",
+      "version": "5.57.3",
+      "license": "MIT",
+      "engines": {
+        "node": ">=18"
+      },
+      "source": "https://registry.npmjs.org/svelte/latest"
+    },
+    {
+      "name": "bits-ui",
+      "version": "2.20.6",
+      "license": "MIT",
+      "peerDependencies": {
+        "svelte": "^5.33.0",
+        "@internationalized/date": "^3.8.1"
+      },
+      "engines": {
+        "node": ">=20"
+      },
+      "source": "https://registry.npmjs.org/bits-ui/latest"
+    },
+    {
+      "name": "solid-js",
+      "version": "1.9.19",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/solid-js/latest"
+    },
+    {
+      "name": "@kobalte/core",
+      "version": "0.13.14",
+      "license": "MIT",
+      "peerDependencies": {
+        "solid-js": "^1.9.8"
+      },
+      "source": "https://registry.npmjs.org/%40kobalte%2Fcore/latest"
+    },
+    {
+      "name": "lucide-vue-next",
+      "version": "1.0.0",
+      "license": "ISC",
+      "peerDependencies": {
+        "vue": ">=3.0.1"
+      },
+      "source": "https://registry.npmjs.org/lucide-vue-next/latest"
+    },
+    {
+      "name": "tailwindcss",
+      "version": "4.3.5",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/tailwindcss/latest"
+    },
+    {
+      "name": "unocss",
+      "version": "66.12.0",
+      "license": "MIT",
+      "peerDependencies": {
+        "@unocss/astro": "66.12.0",
+        "@unocss/postcss": "66.12.0",
+        "@unocss/webpack": "66.12.0"
+      },
+      "source": "https://registry.npmjs.org/unocss/latest"
+    },
+    {
+      "name": "vite",
+      "version": "8.3.7",
+      "license": "MIT",
+      "peerDependencies": {
+        "tsx": "^4.8.1",
+        "jiti": ">=1.21.0",
+        "less": "^4.0.0",
+        "sass": "^1.70.0",
+        "yaml": "^2.4.2",
+        "stylus": ">=0.54.8",
+        "terser": "^5.16.0",
+        "esbuild": "^0.27.0 || ^0.28.0",
+        "sugarss": "^5.0.0",
+        "@types/node": "^20.19.0 || >=22.12.0",
+        "sass-embedded": "^1.70.0",
+        "@vitejs/devtools": "^0.7.1 || ^0.8.0"
+      },
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      },
+      "source": "https://registry.npmjs.org/vite/latest"
+    },
+    {
+      "name": "electron",
+      "version": "45.3.0",
+      "license": "MIT",
+      "engines": {
+        "node": ">= 22.12.0"
+      },
+      "source": "https://registry.npmjs.org/electron/latest"
+    },
+    {
+      "name": "@lucide/vue",
+      "version": "1.71.0",
+      "license": "ISC",
+      "peerDependencies": {
+        "vue": ">=3.0.1"
+      },
+      "source": "https://registry.npmjs.org/%40lucide%2Fvue/latest"
+    },
+    {
+      "name": "naive-ui",
+      "version": "2.45.3",
+      "license": "MIT",
+      "peerDependencies": {
+        "vue": "^3.0.0"
+      },
+      "engines": {
+        "node": ">=20"
+      },
+      "source": "https://registry.npmjs.org/naive-ui/latest"
+    },
+    {
+      "name": "element-plus",
+      "version": "2.14.8",
+      "license": "MIT",
+      "peerDependencies": {
+        "vue": "^3.3.7"
+      },
+      "source": "https://registry.npmjs.org/element-plus/latest"
+    },
+    {
+      "name": "@vueuse/core",
+      "version": "15.0.0",
+      "license": "MIT",
+      "peerDependencies": {
+        "vue": "^3.5.0"
+      },
+      "engines": {
+        "node": ">=22"
+      },
+      "source": "https://registry.npmjs.org/%40vueuse%2Fcore/latest"
+    },
+    {
+      "name": "@vitejs/plugin-vue",
+      "version": "6.0.10",
+      "license": "MIT",
+      "peerDependencies": {
+        "vue": "^3.2.25 || ^3.6.0-rc.10",
+        "vite": "^5.0.0 || ^6.0.0 || ^7.0.0 || ^8.0.0"
+      },
+      "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+      },
+      "source": "https://registry.npmjs.org/%40vitejs%2Fplugin-vue/latest"
+    },
+    {
+      "name": "@tanstack/virtual-core",
+      "version": "3.19.11",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/%40tanstack%2Fvirtual-core/latest"
+    }
+  ],
+  "additionalVersionChecks": [
+    {
+      "name": "primevue",
+      "version": "4.5.5",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/primevue/4.5.5"
+    },
+    {
+      "name": "@vueuse/core",
+      "version": "14.1.0",
+      "peerDependencies": {
+        "vue": "^3.5.0"
+      },
+      "source": "https://registry.npmjs.org/%40vueuse%2Fcore/14.1.0"
+    }
+  ],
+  "packageLicenseEvidence": [
+    {
+      "name": "primevue",
+      "version": "5.0.4",
+      "declaredLicense": "SEE LICENSE IN LICENSE.md",
+      "tarball": "https://registry.npmjs.org/primevue/-/primevue-5.0.4.tgz",
+      "integrity": "sha512-Tqi45bj2eQMZ47dGeKnSPzSSm9BX+cgkKaLQOk9ScFLYIHg/yOHRCLPz9rw3e9eA/uz2e6ll5dtV9yWUVQoRBw==",
+      "integrityVerified": true,
+      "filename": "package/LICENSE.md",
+      "text": "# PrimeUI License\n\nThis package is part of **PrimeUI**, a family of commercial UI libraries by PrimeTek Informatics.\n\n## How PrimeUI May Be Used\n\nPrimeUI may be used under one of two licenses. You choose the one that applies to you based on eligibility.\n\n### Community License (Free)\n\nFree for organizations that meet all of the following criteria:\n\n- Less than $1,000,000 USD in annual gross revenue\n- Fewer than 5 developers\n- Fewer than 10 employees\n- Less than $3,000,000 USD in venture capital or outside funding\n\nIndividuals, students, non-profits, and non-commercial open source projects also qualify.\n\nThe Community License provides full access to the core libraries and supports up to 4 developers. It requires annual renewal by confirming continued eligibility.\n\n### Commercial License (Paid)\n\nFor organizations that do not qualify for the Community License.\n\nLicensed per developer, perpetual, with one year of updates included. Renewal is optional and extends access to new versions. The Commercial Suite also includes PrimeBlocks, Theme Designer, all PrimeUI Pro components, and Premium Support.\n\n## License Key\n\nA valid license key is required to use this software. License verification is performed offline, with no telemetry and no remote connection. A missing, invalid, or expired key may cause the software to display a license notice.\n\n## Full Terms\n\nThe complete license terms, eligibility details, and renewal information are available at:\n\n- Community License: https://primeui.dev/licenses/community\n- Commercial License: https://primeui.dev/licenses/commercial\n\n## Restrictions\n\nThis software is distributed as a compiled package. You may not reverse-engineer, decompile, or extract its source code, redistribute it as a component library or development tool, or remove its license mechanisms. Redistributing the software so that third parties can develop with it requires a separate OEM License. See the full terms for details.\n\n---\n\n© 2026 PrimeTek Informatics. All rights reserved.\n"
+    },
+    {
+      "name": "primevue",
+      "version": "4.5.5",
+      "declaredLicense": "MIT",
+      "tarball": "https://registry.npmjs.org/primevue/-/primevue-4.5.5.tgz",
+      "integrity": "sha512-Kv5REIewCdP806QaoU+4nBXfmpzOGFKkZ9qH4KsL6MjiAQVc4PUzypt8erl4r3Vzh3nr3aWZIxkxYRRsLGiX2A==",
+      "integrityVerified": true,
+      "filename": "package/LICENSE.md",
+      "text": "The MIT License (MIT)\n\nCopyright (c) 2018-2025 PrimeTek\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE.\n"
+    }
+  ],
+  "sources": [
+    {
+      "url": "https://svelte.dev/docs/svelte/what-are-runes",
+      "resolvedUrl": "https://svelte.dev/docs/svelte/what-are-runes",
+      "status": 200,
+      "title": "What are runes? • Svelte Docs",
+      "evidence": [
+        {
+          "term": "compiler",
+          "excerpt": " Svelte 4 migration guide Svelte 5 migration guide Frequently asked questions Reference svelte svelte/action svelte/animate svelte/attachments svelte/compiler svelte/easing svelte/"
+        }
+      ]
+    },
+    {
+      "url": "https://bits-ui.com/docs/introduction",
+      "resolvedUrl": "https://bits-ui.com/docs/introduction",
+      "status": 200,
+      "title": "Introduction - Bits UI",
+      "evidence": [
+        {
+          "term": "headless",
+          "excerpt": "y Accessibility Composable by Design Community Acknowledgments Special Sponsor Epicenter Local-first, open source apps Introduction Documentation The headless components for Svelte"
+        }
+      ]
+    },
+    {
+      "url": "https://www.electronjs.org/docs/latest/tutorial/performance",
+      "resolvedUrl": "https://www.electronjs.org/docs/latest/tutorial/performance",
+      "status": 200,
+      "title": "Performance | Electron",
+      "evidence": [
+        {
+          "term": "blocking",
+          "excerpt": "faster, and generally less resource-hungry if you avoid the following common pitfalls. Carelessly including modules Loading and running code too soon Blocking the main process Bloc"
+        }
+      ]
+    },
+    {
+      "url": "https://www.electronjs.org/docs/latest/tutorial/electron-timelines",
+      "resolvedUrl": "https://www.electronjs.org/docs/latest/tutorial/electron-timelines",
+      "status": 200,
+      "title": "Electron Releases | Electron",
+      "evidence": [
+        {
+          "term": "three",
+          "excerpt": "y extended support for Electron 22 until October 10, 2023, to support an extended end-of-life for Windows 7/8/8.1 Version support policy ​ The latest three stable major versions ar"
+        }
+      ]
+    },
+    {
+      "url": "https://v2.tauri.app/concept/architecture/",
+      "resolvedUrl": "https://v2.tauri.app/concept/architecture/",
+      "status": 200,
+      "title": "Tauri Architecture | Tauri",
+      "evidence": [
+        {
+          "term": "webview",
+          "excerpt": "e a wide variety of applications. It is used for building applications for desktop computers using a combination of Rust tools and HTML rendered in a Webview. Apps built with Tauri"
+        }
+      ]
+    },
+    {
+      "url": "https://tailwindcss.com/docs/detecting-classes-in-source-files",
+      "resolvedUrl": "https://tailwindcss.com/docs/detecting-classes-in-source-files",
+      "status": 200,
+      "title": "Detecting classes in source files - Core concepts - Tailwind CSS",
+      "evidence": [
+        {
+          "term": "dynamic",
+          "excerpt": "Then it tries to generate the CSS for all of these tokens, throwing away any tokens that don&#x27;t map to a utility class the framework knows about. Dynamic class names Since Tail"
+        }
+      ]
+    },
+    {
+      "url": "https://unocss.dev/guide/extracting",
+      "resolvedUrl": "https://unocss.dev/guide/extracting",
+      "status": 200,
+      "title": "Extracting",
+      "evidence": [
+        {
+          "term": "dynamic",
+          "excerpt": "nce UnoCSS works at build time , it means that only statically presented utilities will be generated and shipped to your app. Utilities that are used dynamically or fetched from ex"
+        }
+      ]
+    },
+    {
+      "url": "https://vite.dev/guide/features.html",
+      "resolvedUrl": "https://vite.dev/guide/features.html",
+      "status": 200,
+      "title": "Features | Vite",
+      "evidence": [
+        {
+          "term": "CSS Modules",
+          "excerpt": "s ), it will be automatically applied to all imported CSS. Note that CSS minification will run after PostCSS and will use the build.cssTarget option. CSS Modules ​ Any CSS file end"
+        }
+      ]
+    },
+    {
+      "url": "https://reka-ui.com/docs/overview/introduction",
+      "resolvedUrl": "https://reka-ui.com/docs/overview/introduction",
+      "status": 200,
+      "title": "Introduction | Reka UI",
+      "evidence": [
+        {
+          "term": "accessible",
+          "excerpt": " for this page in Markdown format Introduction ​ Copy as Markdown Download as Markdown An open-source UI component library for building high-quality, accessible design systems and "
+        }
+      ]
+    },
+    {
+      "url": "https://reka-ui.com/docs/guides/virtualization",
+      "resolvedUrl": "https://reka-ui.com/docs/guides/virtualization",
+      "status": 200,
+      "title": "Virtualization | Reka UI",
+      "evidence": [
+        {
+          "term": "tanstack",
+          "excerpt": "ge in Markdown format Virtualization ​ Copy as Markdown Download as Markdown Learn how to efficiently render large datasets with Reka UI, powered by @tanstack/vue-virtual . What is"
+        }
+      ]
+    },
+    {
+      "url": "https://react-spectrum.adobe.com/react-aria/",
+      "resolvedUrl": "https://react-aria.adobe.com/",
+      "status": 200,
+      "title": "React Aria",
+      "evidence": [
+        {
+          "term": "Table",
+          "excerpt": "art sun Frequent Tuberous Sword Fern Nephrolepis cordifolia part shade Frequent Zanzibar Gem Zamioculcas part sun Average Popover Tooltip SearchField Table Modal Checkbox ToggleBut"
+        }
+      ]
+    },
+    {
+      "url": "https://primevue.org/theming/unstyled/",
+      "resolvedUrl": "https://primevue.dev/theming/unstyled/",
+      "status": 200,
+      "title": "Unstyled - PrimeVue",
+      "evidence": [
+        {
+          "term": "unstyled",
+          "excerpt": " Unstyled - PrimeVue Primary Surface Theme Aura Material Lara Nora Ripple Get PrimeUI Get PrimeUI Guides Components Add-Ons Resources Getting Started Installation Configuration The"
+        }
+      ]
+    },
+    {
+      "url": "https://www.shadcn-vue.com/docs/introduction.html",
+      "resolvedUrl": "https://www.shadcn-vue.com/docs/introduction",
+      "status": 200,
+      "title": "Introduction - shadcn&#x2F;vue",
+      "evidence": [
+        {
+          "term": "library",
+          "excerpt": "sible components and a code distribution platform. Works with your favorite frameworks and AI models. Open Source. Open Code. This is not a component library. It is how you build y"
+        }
+      ]
+    },
+    {
+      "url": "https://vuejs.org/guide/best-practices/performance",
+      "resolvedUrl": "https://vuejs.org/guide/best-practices/performance",
+      "status": 200,
+      "title": "Performance | Vue.js",
+      "evidence": [
+        {
+          "term": "virtualize",
+          "excerpt": "litting Update Optimizations Props Stability v-once v-memo Computed Stability General Optimizations Virtualize Large Lists Reduce Reactivity Overhead for Large Immutable Structures"
+        }
+      ]
+    },
+    {
+      "url": "https://tanstack.com/virtual/latest/docs/introduction",
+      "resolvedUrl": "https://tanstack.com/virtual/latest/docs/introduction",
+      "status": 200,
+      "title": "Introduction | TanStack Virtual Docs",
+      "evidence": [
+        {
+          "term": "headless",
+          "excerpt": "uction .md Libraries / TanStack Virtual / Introduction Introduction Copy page TanStack Virtual is a headless UI utility for virtualizing long lists of elements in JS/TS, React, Vue"
+        }
+      ]
+    },
+    {
+      "url": "https://react.dev/learn/react-compiler/introduction",
+      "resolvedUrl": "https://react.dev/learn/react-compiler/introduction",
+      "status": 200,
+      "title": "Introduction – React",
+      "evidence": [
+        {
+          "term": "memoization",
+          "excerpt": "metimes you need to manually memoize components and values to keep your app responsive. This manual memoization is tedious, easy to get wrong, and adds extra code to maintain. Reac"
+        }
+      ]
+    },
+    {
+      "url": "https://docs.solidjs.com/advanced-concepts/fine-grained-reactivity",
+      "resolvedUrl": "https://docs.solidjs.com/advanced-concepts/fine-grained-reactivity",
+      "status": 200,
+      "title": "Fine-grained reactivity - SolidJS Documentation",
+      "evidence": [
+        {
+          "term": "targeted",
+          "excerpt": "utomated. In a fine-grained reactive system an application will now have the ability to make highly targeted and specific updates. An example of this can be seen in the contrast be"
+        }
+      ]
+    },
+    {
+      "url": "https://kobalte.dev/docs/core/overview/introduction",
+      "resolvedUrl": "https://kobalte.dev/docs/core/overview/introduction",
+      "status": 200,
+      "title": "Kobalte",
+      "evidence": [
+        {
+          "term": "unstyled",
+          "excerpt": " access to each component parts, so you can wrap them and add your own event listeners, props, etc. Unstyled Components are shipped with zero styles, allowing you to completely cus"
+        }
+      ]
+    },
+    {
+      "url": "https://lucide.dev/guide/packages/lucide-vue-next",
+      "resolvedUrl": "https://lucide.dev/guide/vue",
+      "status": 200,
+      "title": "Lucide for Vue – Lucide",
+      "evidence": [
+        {
+          "term": "shak",
+          "excerpt": "ur Vue components with JSX. Customizable : Adjust size, color, and other properties via props. Tree-shakable : Only the icons you use are included in your final bundle TypeScript S"
+        }
+      ]
+    },
+    {
+      "url": "https://primeui.dev/licenses/community",
+      "error": "TypeError: fetch failed"
+    },
+    {
+      "url": "https://tailwindcss.com/docs/compatibility",
+      "resolvedUrl": "https://tailwindcss.com/docs/compatibility",
+      "status": 200,
+      "title": "Compatibility - Getting started - Tailwind CSS",
+      "evidence": [
+        {
+          "term": "Chrome",
+          "excerpt": "owsers, and the core functionality of the framework specifically depends on these browser versions: Chrome 111 (released March 2023) Safari 16.4 (released March 2023) Firefox 128 ("
+        }
+      ]
+    },
+    {
+      "url": "https://reka-ui.com/docs/components/tree.md",
+      "resolvedUrl": "https://reka-ui.com/docs/components/tree.md",
+      "status": 200,
+      "evidence": [
+        {
+          "term": "expanded",
+          "excerpt": "iption: >- A tree view widget displays a hierarchical list of items that can be expanded or collapsed to show or hide their child items, such as in a file system navigator. --- # T"
+        }
+      ]
+    },
+    {
+      "url": "https://reka-ui.com/docs/components/splitter.md",
+      "resolvedUrl": "https://reka-ui.com/docs/components/splitter.md",
+      "status": 200,
+      "evidence": [
+        {
+          "term": "keyboard",
+          "excerpt": "oup id; falls back to useId when not provided. | `string \\| null` | No | - | | `keyboardResizeBy` | Step size when arrow key was pressed. | `number \\| null` | No | `10` | | `storag"
+        }
+      ]
+    },
+    {
+      "url": "https://lucide.dev/guide/vue/getting-started",
+      "resolvedUrl": "https://lucide.dev/guide/vue/getting-started",
+      "status": 200,
+      "evidence": [
+        {
+          "term": "@lucide/vue",
+          "excerpt": "er Vue boilerplate of your choice. Installation ​ pnpm yarn npm bun sh pnpm add @lucide/vue sh yarn add @lucide/vue sh npm install @lucide/vue sh bun add @lucide/vue Importing your"
+        }
+      ]
+    },
+    {
+      "url": "https://v4.primevue.org/theming/unstyled/",
+      "resolvedUrl": "https://v4.primevue.org/theming/unstyled/",
+      "status": 200,
+      "evidence": [
+        {
+          "term": "unstyled",
+          "excerpt": " Unstyled - PrimeVue Primary Surface Theme Aura Material Lara Nora Ripple RTL v4 PrimeVue v4 PrimeVue v3 Getting Started Introduction Setup Playground Installation Vite Nuxt CDN La"
+        }
+      ]
+    }
+  ],
+  "componentCautions": [
+    {
+      "component": "Reka Tree",
+      "source": "https://reka-ui.com/docs/components/tree.md",
+      "observedLabel": "Alpha",
+      "policy": "Not the default replacement. Validate separately and retain existing controlled navigation model."
+    },
+    {
+      "component": "Reka Splitter",
+      "source": "https://reka-ui.com/docs/components/splitter.md",
+      "policy": "Do not enable automatic layout persistence without a configuration-boundary review."
+    }
+  ],
+  "limitations": [
+    "Package latest tags are observation snapshots, not approved upgrade targets.",
+    "Peer dependencies alone do not establish transitive compatibility.",
+    "PrimeUI community terms URL could not be fetched. License findings are based on integrity-verified npm package LICENSE.md files.",
+    "No comparative bundle size, frame-time, startup or memory measurements were produced.",
+    "Official documentation claims are not BucketView runtime results."
+  ]
+}

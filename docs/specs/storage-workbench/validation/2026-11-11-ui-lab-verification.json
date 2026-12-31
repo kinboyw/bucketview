@@ -1,0 +1,53 @@
+{
+  "status": "passed",
+  "date": "2026-11-11T03:46:41.729Z",
+  "checks": [
+    "single storage, connection sidebar and bounded content are visible",
+    "v0.4 sidebar, approximately 224px navigation, content breadcrumbs and 43px file rows match the design geometry",
+    "task navigation preserves file sessions and unconnected operations explicitly report preview-only behavior",
+    "global sidebar and per-storage navigation collapse independently",
+    "editable paths expand deep navigation and breadcrumb segments navigate to exact ancestors",
+    "single-storage toolbar fits a 1024px viewport without page overflow",
+    "200-row pages, 1000-entry eviction and off-cache selection survive paging",
+    "cache-scoped search and scrolling keep data rows bounded",
+    "both navigation trees stay inside their storage view at desktop and compact widths; comparison is explicitly unconnected",
+    "dual storage owns two directory trees, paths, searches and selections",
+    "same-connection source tabs preserve independent state and do not switch the target",
+    "target tree collapse is local and survives source tab changes",
+    "splitter keyboard resize and directory tree keyboard navigation work",
+    "per-pane back, forward and parent navigation preserve location semantics",
+    "Reka menu and modal support Escape, focus containment and focus restoration",
+    "TanStack rendering uses the same bounded data and selection model on both sides",
+    "failed page retains data and selection, and retries the original direction",
+    "cancellation and delayed responses cannot overwrite a different source session",
+    "source tab keyboard navigation, portal dark tokens and no persistence work",
+    "closing target and ten pending-tab create/close cycles leave no stale views",
+    "closing the last source keeps the independent target visible and reusable",
+    "reload starts a new workspace without target, draft or theme recovery; no browser errors"
+  ],
+  "browser": "156.0.8078.80",
+  "packages": {
+    "vue": "3.5.45",
+    "pinia": "3.0.4",
+    "reka-ui": "2.11.0",
+    "@tanstack/vue-virtual": "3.13.52",
+    "@lucide/vue": "1.71.0",
+    "vite": "6.4.6",
+    "@vitejs/plugin-vue": "5.2.4"
+  },
+  "lockfileSha256": "6c7ccd44d8e4c3a75a17127db0357dfe08124f47de6bfea6897aaaad98336583",
+  "elapsedMs": 12446,
+  "assets": [
+    {
+      "name": "index-DBOwuy0w.css",
+      "bytes": 17857,
+      "gzipBytes": 4225
+    },
+    {
+      "name": "index-so9_7nSw.js",
+      "bytes": 290882,
+      "gzipBytes": 95932
+    }
+  ],
+  "scope": "Isolated production-build Chromium functional checks. Not Electron integration, real storage or performance acceptance."
+}

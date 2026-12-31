@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import _ from "lodash";
+import { useWorkspaceStore } from "./workspace";
 import { Connection, MountTarget, LegacyStorageConfig } from "../../electron/preload/types";
 
 export const defaultStorage = "minio";
@@ -47,13 +47,20 @@ export const useConfigStore = defineStore('config', {
   state: () => ({
     connections: [] as Connection[],
     mountTargets: [] as MountTarget[],
-    activeConnectionId: "",
-    activeTabConnectionIds: [] as string[],
     defaultTargetId: "",
     // 迁移标记
     _migrated: false,
   }),
   getters: {
+    activeConnectionId(): string {
+      const endpoint = useWorkspaceStore().session.activeSourceTab?.endpointRef;
+      return endpoint?.kind === "connection" ? endpoint.connectionId : "";
+    },
+    activeTabConnectionIds(): string[] {
+      return useWorkspaceStore().session.sourceTabs.flatMap(tab =>
+        tab.endpointRef.kind === "connection" ? [tab.endpointRef.connectionId] : []
+      );
+    },
     /** 当前激活的 Connection */
     activeConnection(): Connection | undefined {
       return this.connections.find(c => c.id === this.activeConnectionId);
@@ -102,11 +109,9 @@ export const useConfigStore = defineStore('config', {
       this.connections = [...this.connections];
     },
     removeConnection(connectionId: string): void {
-      _.remove(this.connections, c => c.id === connectionId);
-      this.connections = [...this.connections];
+      this.connections = this.connections.filter(c => c.id !== connectionId);
       // 同时删除该 connection 下的所有挂载目标
-      _.remove(this.mountTargets, t => t.connectionId === connectionId);
-      this.mountTargets = [...this.mountTargets];
+      this.mountTargets = this.mountTargets.filter(t => t.connectionId !== connectionId);
       this.closeTab(connectionId);
     },
     addMountTarget(target: MountTarget): void {
@@ -120,41 +125,43 @@ export const useConfigStore = defineStore('config', {
       this.mountTargets = [...this.mountTargets];
     },
     removeMountTarget(targetId: string): void {
-      _.remove(this.mountTargets, t => t.id === targetId);
-      this.mountTargets = [...this.mountTargets];
+      this.mountTargets = this.mountTargets.filter(t => t.id !== targetId);
     },
     setActiveConnection(connectionId: string): void {
-      this.activeConnectionId = connectionId;
+      this.openTab(connectionId);
     },
     openTab(connectionId: string): void {
-      if (!this.activeTabConnectionIds.includes(connectionId)) {
-        this.activeTabConnectionIds.push(connectionId);
-      }
-      this.activeConnectionId = connectionId;
+      if (!this.connections.some(conn => conn.id === connectionId && conn.enabled !== false)) return;
+      const workspace = useWorkspaceStore().session;
+      const active = workspace.activeSourceTab;
+      if (active?.endpointRef.kind === "connection" && active.endpointRef.connectionId === connectionId) return;
+      const existing = workspace.findSourceTabForConnection(connectionId);
+      if (existing) workspace.activateSourceTab(existing.tabId);
+      else this.openNewTab(connectionId);
+    },
+    openNewTab(connectionId: string): void {
+      if (!this.connections.some(conn => conn.id === connectionId && conn.enabled !== false)) return;
+      useWorkspaceStore().session.openSourceTab({ kind: "connection", connectionId }, connectionId);
     },
     closeTab(connectionId: string): void {
-      _.remove(this.activeTabConnectionIds, id => id === connectionId);
-      if (this.activeConnectionId === connectionId) {
-        const remaining = this.activeTabConnectionIds;
-        this.activeConnectionId = remaining.length > 0 ? remaining[remaining.length - 1] : "";
-      }
+      useWorkspaceStore().session.closeConnection(connectionId);
     },
     setDefaultTarget(targetId: string): void {
       this.defaultTargetId = targetId;
     },
     /** 首次加载旧格式数据时自动迁移 */
-    migrateFromOldFormat(configs: LegacyStorageConfig[], activeBucket: string, defaultBucket: string): void {
+    migrateFromOldFormat(configs: LegacyStorageConfig[], _activeBucket: string, defaultBucket: string): void {
       if (this._migrated) return;
       const result = migrateLegacyStorageConfigToConnections(configs);
       this.connections = result.connections;
       this.mountTargets = result.mountTargets;
-      this.activeConnectionId = activeBucket;
       this.defaultTargetId = defaultBucket;
       this._migrated = true;
     },
   },
   persist: {
     key: 'config',
+    pick: ['connections', 'mountTargets', 'defaultTargetId', '_migrated'],
     storage: localStorage,
     serializer: {
       serialize(value) {
@@ -162,31 +169,30 @@ export const useConfigStore = defineStore('config', {
           const g = globalThis as any;
           const native = (window as any).native as { encryptSecret?: (v: string) => string } | undefined;
           // Runtime deep-link sessions must never be written to localStorage.
-          // Tab switches only touch active ids; reuse last encrypted connections payload.
+
           const sourceConnections = Array.isArray((value as any)?.connections)
             ? (value as any).connections as Connection[]
             : [];
           const persistentConnections = sourceConnections.some((conn) => conn?.temporary === true)
             ? sourceConnections.filter((conn) => conn?.temporary !== true)
             : sourceConnections;
-          const persistentConnectionIds = new Set(persistentConnections.map((conn: Connection) => conn.id));
           const connections = persistentConnections;
-          const persistentTabs = Array.isArray((value as any)?.activeTabConnectionIds)
-            ? (value as any).activeTabConnectionIds.filter((id: string) => persistentConnectionIds.has(id))
-            : [];
-          const persistedActiveConnectionId = persistentConnectionIds.has((value as any)?.activeConnectionId)
-            ? (value as any).activeConnectionId
-            : (persistentTabs[persistentTabs.length - 1] || '');
           let encryptedConnections = g.__bvEncryptedConnections;
           if (connections !== g.__bvConnectionsRef || !encryptedConnections || connections.length !== encryptedConnections.length) {
             const cloneConnections = JSON.parse(JSON.stringify(connections || []));
             if (Array.isArray(cloneConnections) && native?.encryptSecret) {
               encryptedConnections = cloneConnections.map((conn: any) => ({
                 ...conn,
-                accessKeySecret: native.encryptSecret?.(conn.accessKeySecret || '') || conn.accessKeySecret,
+                accessKeySecret: conn.accessKeySecret ? (native.encryptSecret?.(conn.accessKeySecret) ?? '') : '',
               }));
             } else {
-              encryptedConnections = cloneConnections;
+              // Fail closed: strip unencrypted secrets if safeStorage bridge is unavailable.
+              encryptedConnections = cloneConnections.map((conn: any) => ({
+                ...conn,
+                accessKeySecret: typeof conn.accessKeySecret === 'string' && conn.accessKeySecret.startsWith('enc:v1:')
+                  ? conn.accessKeySecret
+                  : '',
+              }));
             }
             g.__bvConnectionsRef = connections;
             g.__bvEncryptedConnections = encryptedConnections;
@@ -194,25 +200,22 @@ export const useConfigStore = defineStore('config', {
           return JSON.stringify({
             ...value,
             connections: encryptedConnections,
-            activeTabConnectionIds: persistentTabs,
-            activeConnectionId: persistedActiveConnectionId,
           });
         } catch {
           const fallback = value as any;
           const connections = Array.isArray(fallback?.connections)
-            ? fallback.connections.filter((conn: Connection) => conn?.temporary !== true)
-            : [];
-          const connectionIds = new Set(connections.map((conn: Connection) => conn.id));
-          const tabs = Array.isArray(fallback?.activeTabConnectionIds)
-            ? fallback.activeTabConnectionIds.filter((id: string) => connectionIds.has(id))
+            ? fallback.connections
+                .filter((conn: Connection) => conn?.temporary !== true)
+                .map((conn: Connection) => ({
+                  ...conn,
+                  accessKeySecret: typeof conn.accessKeySecret === 'string' && conn.accessKeySecret.startsWith('enc:v1:')
+                    ? conn.accessKeySecret
+                    : '',
+                }))
             : [];
           return JSON.stringify({
             ...fallback,
             connections,
-            activeTabConnectionIds: tabs,
-            activeConnectionId: connectionIds.has(fallback?.activeConnectionId)
-              ? fallback.activeConnectionId
-              : (tabs[tabs.length - 1] || ''),
           });
         }
       },
@@ -226,9 +229,14 @@ export const useConfigStore = defineStore('config', {
               accessKeySecret: native.decryptSecret?.(conn.accessKeySecret || '') || conn.accessKeySecret,
             }));
           }
+          delete parsed.activeConnectionId;
+          delete parsed.activeTabConnectionIds;
           return parsed;
         } catch {
-          return JSON.parse(value);
+          const parsed = JSON.parse(value);
+          delete parsed.activeConnectionId;
+          delete parsed.activeTabConnectionIds;
+          return parsed;
         }
       },
     },
@@ -244,9 +252,6 @@ export const useConfigStore = defineStore('config', {
           }));
         }
       } catch {}
-      if (!store.activeTabConnectionIds) {
-        store.activeTabConnectionIds = [];
-      }
       if (store.connections.length === 0) {
         const raw = localStorage.getItem('config');
         if (raw) {
@@ -261,23 +266,6 @@ export const useConfigStore = defineStore('config', {
             }
           } catch {}
         }
-      }
-      if (store.activeTabConnectionIds.length === 0 && store.activeConnectionId) {
-        store.activeTabConnectionIds.push(store.activeConnectionId);
-      }
-      store.activeTabConnectionIds = store.activeTabConnectionIds.filter(id =>
-        store.connections.some(c => c.id === id && c.enabled !== false)
-      );
-      // 如果存在启用的连接但没有打开任何 Tab，自动打开首个启用的连接
-      if (store.activeTabConnectionIds.length === 0) {
-        const firstEnabled = store.connections.find(c => c.enabled !== false);
-        if (firstEnabled) {
-          store.activeTabConnectionIds.push(firstEnabled.id);
-          store.activeConnectionId = firstEnabled.id;
-        }
-      }
-      if (store.activeConnectionId && !store.activeTabConnectionIds.includes(store.activeConnectionId)) {
-        store.activeConnectionId = store.activeTabConnectionIds.length > 0 ? store.activeTabConnectionIds[store.activeTabConnectionIds.length - 1] : "";
       }
       // Re-persist to encrypt any legacy plaintext secrets already in localStorage.
       try {

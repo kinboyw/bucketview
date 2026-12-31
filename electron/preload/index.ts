@@ -1,6 +1,16 @@
-import { contextBridge, clipboard, FileFilter, ipcRenderer, IpcRendererEvent } from 'electron';
+import { contextBridge, clipboard, FileFilter, ipcRenderer, IpcRendererEvent, webUtils } from 'electron';
 import { PREVIEW_IPC } from '../common/preview';
-import type { PreviewDownloadRequest, PreviewTextSaveRequest, PreviewThemeUpdate, PreviewWindowPayload } from '../common/preview';
+import { STORAGE_WORKBENCH_IPC, type StorageWorkbenchBridge } from '../common/storage-workbench/ipc';
+import { BROWSE_IPC, type BrowseBridge } from '../common/storage-workbench/browse-ipc';
+import { BOOKMARK_IPC, type BookmarkBridge } from '../common/storage-workbench/bookmark-ipc';
+import { CONNECTION_IPC, CREDENTIAL_IPC, type ConnectionBridge, type CredentialBridge } from '../common/storage-workbench/connection-ipc';
+import { RUN_IPC, type RunBridge } from '../common/storage-workbench/run-ipc';
+import { TASK_IPC, type TaskBridge } from '../common/storage-workbench/task-ipc';
+import { LOCAL_ROOT_IPC, type LocalRootBridge } from '../common/storage-workbench/local-root-ipc';
+import { S3_OPS_IPC, type S3OpsBridge } from '../common/storage-workbench/s3-ops-ipc';
+import { DIAGNOSTICS_IPC, type DiagnosticPushBatch, type DiagnosticsBridge } from '../common/storage-workbench/diagnostics-ipc';
+import { MOUNT_IPC, type MountBridge } from '../common/storage-workbench/mount-ipc';
+import type { PreviewDownloadRequest, PreviewTextSaveRequest, PreviewTextSaveResult, PreviewThemeUpdate, PreviewWindowPayload } from '../common/preview';
 import {
   Storage,
   Connection,
@@ -10,6 +20,7 @@ import {
   TransferObjectOption,
   ProgressCallback,
   ListObjectsResponse,
+  ListObjectsOptions,
   CancelFunction,
   SignObjectResponse,
   FuseMountResponse,
@@ -19,11 +30,14 @@ import {
   HeadObjectResponse,
 } from './types';
 import { S3Storage } from './storage/s3';
+import { ReadOnlyBrowserSessions } from './storage/read-only-browser';
+import { randomUUID } from 'node:crypto';
 import { Transfer, markCancel, clearCancel } from './storage/transfer';
 import { trafficMonitor } from './storage/trafficMonitor';
 import { app, dialog, getCurrentWebContents, shell } from '@electron/remote';
 import nodePath from 'node:path';
 import { Fuse } from './storage/fuse';
+import { getKernel32LogicalDrivesBitmask } from './drivelist/win32';
 import nodeOs from 'node:os';
 
 // 压制 AWS SDK 在内部 Node 运行时下的维护通知
@@ -36,8 +50,6 @@ import { ensureRcloneBinary, managedRclonePath, bundledRclonePath } from '../com
 import { decryptSecret as decryptSecretValue, encryptSecret as encryptSecretValue } from '../common/secret-crypto';
 import { createConnectionShare, parseConnectionShare, parseTemporaryAccess } from '../common/connection-share';
 import fse from 'fs-extra';
-import { stat } from 'original-fs';
-import { constant } from 'lodash';
 import { EventEmitter } from 'events';
 
 const deepLoopTraversal = async (
@@ -66,15 +78,32 @@ const deepLoopTraversal = async (
   }
 };
 
-const minio = new S3Storage();
+let minioInstance: S3Storage | null = null;
+const getMinio = (): S3Storage => {
+  if (!minioInstance) minioInstance = new S3Storage();
+  return minioInstance;
+};
 
-const storages: { [key: string]: Storage } = { minio: minio };
+let readOnlyBrowsersInstance: ReadOnlyBrowserSessions | null = null;
+const getReadOnlyBrowsers = (): ReadOnlyBrowserSessions => {
+  if (!readOnlyBrowsersInstance) {
+    readOnlyBrowsersInstance = new ReadOnlyBrowserSessions(() => new S3Storage(), randomUUID);
+  }
+  return readOnlyBrowsersInstance;
+};
+
+const getStorage = (key: string): Storage | undefined => (key === 'minio' ? getMinio() : undefined);
 // Transfer jobs must not share mutable connection/target state with each other.
 // Each worker receives a fresh storage instance for its immutable job context.
 const transferStorages: { [key: string]: () => Storage } = { minio: () => new S3Storage() };
 const eventBus = new EventEmitter();
-const transfer = new Transfer(transferStorages, eventBus);
-const getTransfer = () => transfer;
+let transferInstance: Transfer | null = null;
+const getTransfer = (): Transfer => {
+  if (!transferInstance) {
+    transferInstance = new Transfer(transferStorages, eventBus);
+  }
+  return transferInstance;
+};
 
 const getOptionString = (value: any, fallback: string = '') => typeof value === 'string' ? value : fallback;
 
@@ -109,6 +138,160 @@ const createTransferJob = (key: string, storage: Storage, options: TransferObjec
 };
 
 
+contextBridge.exposeInMainWorld('storageWorkbench', {
+  prepareCopy: (request: unknown) => ipcRenderer.invoke(STORAGE_WORKBENCH_IPC.prepareCopy, request)
+} satisfies StorageWorkbenchBridge);
+
+contextBridge.exposeInMainWorld('workbenchBrowse', {
+  connections: () => ipcRenderer.invoke(BROWSE_IPC.connections),
+  open: (connectionId, revision) => ipcRenderer.invoke(BROWSE_IPC.open, connectionId, revision),
+  list: (sessionId, location, cursor, pageSize) => ipcRenderer.invoke(BROWSE_IPC.list, sessionId, location, cursor, pageSize),
+  search: (request) => ipcRenderer.invoke(BROWSE_IPC.search, request),
+  cancelSearch: (sessionId, searchId) => ipcRenderer.invoke(BROWSE_IPC.cancelSearch, sessionId, searchId),
+  close: (sessionId) => ipcRenderer.invoke(BROWSE_IPC.close, sessionId),
+} satisfies BrowseBridge);
+
+contextBridge.exposeInMainWorld('workbenchBookmarks', {
+  list: () => ipcRenderer.invoke(BOOKMARK_IPC.list),
+  toggle: (request) => ipcRenderer.invoke(BOOKMARK_IPC.toggle, request),
+  remove: (request) => ipcRenderer.invoke(BOOKMARK_IPC.remove, request),
+} satisfies BookmarkBridge);
+
+contextBridge.exposeInMainWorld('workbenchConnections', {
+  save: (request) => ipcRenderer.invoke(CONNECTION_IPC.save, request),
+  remove: (request) => ipcRenderer.invoke(CONNECTION_IPC.remove, request),
+  lock: (request) => ipcRenderer.invoke(CONNECTION_IPC.lock, request),
+  setLocked: (request) => ipcRenderer.invoke(CONNECTION_IPC.setLocked, request),
+  requestChallenge: (request) => ipcRenderer.invoke(CONNECTION_IPC.requestChallenge, request),
+  confirmChallenge: (request) => ipcRenderer.invoke(CONNECTION_IPC.confirmChallenge, request),
+  cancelChallenge: (request) => ipcRenderer.invoke(CONNECTION_IPC.cancelChallenge, request),
+  history: (request) => ipcRenderer.invoke(CONNECTION_IPC.history, request),
+  restoreHistory: (request) => ipcRenderer.invoke(CONNECTION_IPC.restoreHistory, request),
+  tombstones: () => ipcRenderer.invoke(CONNECTION_IPC.tombstones),
+  restoreTombstone: (request) => ipcRenderer.invoke(CONNECTION_IPC.restoreTombstone, request),
+  purgeTombstone: (request) => ipcRenderer.invoke(CONNECTION_IPC.purgeTombstone, request),
+  previewNameRepair: (request) => ipcRenderer.invoke(CONNECTION_IPC.previewNameRepair, request),
+  applyNameRepair: (request) => ipcRenderer.invoke(CONNECTION_IPC.applyNameRepair, request),
+  testConnection: (request) => ipcRenderer.invoke(CONNECTION_IPC.testConnection, request),
+  clearReviewFlag: (request) => ipcRenderer.invoke(CONNECTION_IPC.clearReviewFlag, request),
+  listBuckets: (request) => ipcRenderer.invoke(CONNECTION_IPC.listBuckets, request),
+  listGroups: () => ipcRenderer.invoke(CONNECTION_IPC.listGroups),
+  upsertGroup: (request) => ipcRenderer.invoke(CONNECTION_IPC.upsertGroup, request),
+  deleteGroup: (request) => ipcRenderer.invoke(CONNECTION_IPC.deleteGroup, request),
+  setGroup: (request) => ipcRenderer.invoke(CONNECTION_IPC.setGroup, request),
+} satisfies ConnectionBridge);
+
+contextBridge.exposeInMainWorld('workbenchCredentials', {
+  list: () => ipcRenderer.invoke(CREDENTIAL_IPC.list),
+  create: (request) => ipcRenderer.invoke(CREDENTIAL_IPC.create, request),
+  rename: (request) => ipcRenderer.invoke(CREDENTIAL_IPC.rename, request),
+  rotate: (request) => ipcRenderer.invoke(CREDENTIAL_IPC.rotate, request),
+  remove: (request) => ipcRenderer.invoke(CREDENTIAL_IPC.remove, request),
+} satisfies CredentialBridge);
+
+contextBridge.exposeInMainWorld('workbenchRuns', {
+  preview: (request) => ipcRenderer.invoke(RUN_IPC.preview, request),
+  previewResume: (request) => ipcRenderer.invoke(RUN_IPC.previewResume, request),
+  start: (request) => ipcRenderer.invoke(RUN_IPC.start, request),
+  cancel: (request) => ipcRenderer.invoke(RUN_IPC.cancel, request),
+  get: (request) => ipcRenderer.invoke(RUN_IPC.get, request),
+  list: (request) => ipcRenderer.invoke(RUN_IPC.list, request),
+  listLedger: (request) => ipcRenderer.invoke(RUN_IPC.listLedger, request),
+  exportLedgerCsv: (request) => ipcRenderer.invoke(RUN_IPC.exportLedgerCsv, request),
+  deleteRun: (request) => ipcRenderer.invoke(RUN_IPC.deleteRun, request),
+  clearFinishedRuns: () => ipcRenderer.invoke(RUN_IPC.clearFinishedRuns),
+  openDestination: (request) => ipcRenderer.invoke(RUN_IPC.openDestination, request),
+  exportDiagnostic: (request) => ipcRenderer.invoke(RUN_IPC.exportDiagnostic, request),
+  onChanged: (listener) => {
+    const handler = (_event: IpcRendererEvent, runId: string) => listener(runId);
+    ipcRenderer.on(RUN_IPC.changed, handler);
+    return () => ipcRenderer.removeListener(RUN_IPC.changed, handler);
+  },
+} satisfies RunBridge);
+
+contextBridge.exposeInMainWorld('workbenchTasks', {
+  listTasks: () => ipcRenderer.invoke(TASK_IPC.listTasks),
+  saveTask: (request) => ipcRenderer.invoke(TASK_IPC.saveTask, request),
+  deleteTask: (request) => ipcRenderer.invoke(TASK_IPC.deleteTask, request),
+  listPresets: () => ipcRenderer.invoke(TASK_IPC.listPresets),
+  savePreset: (request) => ipcRenderer.invoke(TASK_IPC.savePreset, request),
+  deletePreset: (request) => ipcRenderer.invoke(TASK_IPC.deletePreset, request),
+  prepareRun: (request) => ipcRenderer.invoke(TASK_IPC.prepareRun, request),
+} satisfies TaskBridge);
+
+contextBridge.exposeInMainWorld('workbenchDiagnostics', {
+  query: (request) => ipcRenderer.invoke(DIAGNOSTICS_IPC.query, request),
+  subscribe: () => ipcRenderer.invoke(DIAGNOSTICS_IPC.subscribe),
+  unsubscribe: () => ipcRenderer.invoke(DIAGNOSTICS_IPC.unsubscribe),
+  onBatch: (listener) => {
+    const handler = (_event: IpcRendererEvent, batch: DiagnosticPushBatch) => listener(batch);
+    ipcRenderer.on(DIAGNOSTICS_IPC.push, handler);
+    return () => ipcRenderer.removeListener(DIAGNOSTICS_IPC.push, handler);
+  },
+  getSettings: () => ipcRenderer.invoke(DIAGNOSTICS_IPC.getSettings),
+  setTimedDebug: (request) => ipcRenderer.invoke(DIAGNOSTICS_IPC.setTimedDebug, request),
+  exportBundle: (request) => ipcRenderer.invoke(DIAGNOSTICS_IPC.exportBundle, request),
+  reportRendererError: (request) => ipcRenderer.invoke(DIAGNOSTICS_IPC.reportRendererError, request),
+  metrics: () => ipcRenderer.invoke(DIAGNOSTICS_IPC.metrics),
+  quota: (request) => ipcRenderer.invoke(DIAGNOSTICS_IPC.quota, request),
+} satisfies DiagnosticsBridge);
+
+contextBridge.exposeInMainWorld('workbenchMounts', {
+  list: () => ipcRenderer.invoke(MOUNT_IPC.list),
+  save: (request) => ipcRenderer.invoke(MOUNT_IPC.save, request),
+  remove: (request) => ipcRenderer.invoke(MOUNT_IPC.remove, request),
+  mount: (request) => ipcRenderer.invoke(MOUNT_IPC.mount, request),
+  unmount: (request) => ipcRenderer.invoke(MOUNT_IPC.unmount, request),
+  refreshVfs: (request) => ipcRenderer.invoke(MOUNT_IPC.refreshVfs, request),
+  openInExplorer: (request) => ipcRenderer.invoke(MOUNT_IPC.openInExplorer, request),
+  pickDirectory: () => ipcRenderer.invoke(MOUNT_IPC.pickDirectory),
+  drives: () => ipcRenderer.invoke(MOUNT_IPC.drives),
+  onChanged: (listener) => {
+    const handler = (_event: IpcRendererEvent, mountId: string) => listener(mountId);
+    ipcRenderer.on(MOUNT_IPC.changed, handler);
+    return () => ipcRenderer.removeListener(MOUNT_IPC.changed, handler);
+  },
+} satisfies MountBridge);
+
+contextBridge.exposeInMainWorld('workbenchLocalRoots', {
+  list: () => ipcRenderer.invoke(LOCAL_ROOT_IPC.list),
+  pick: () => ipcRenderer.invoke(LOCAL_ROOT_IPC.pick),
+  pickUpload: (request) => ipcRenderer.invoke(LOCAL_ROOT_IPC.pickUpload, request),
+  pickDownloadDir: () => ipcRenderer.invoke(LOCAL_ROOT_IPC.pickDownloadDir),
+  pickDefaultDownloadDir: () => ipcRenderer.invoke(LOCAL_ROOT_IPC.pickDefaultDownloadDir),
+  setDefaultDownloadDir: (request) => ipcRenderer.invoke(LOCAL_ROOT_IPC.setDefaultDownloadDir, request),
+  authorizeDefaultDownload: () => ipcRenderer.invoke(LOCAL_ROOT_IPC.authorizeDefaultDownload),
+  authorizePaths: (request) => ipcRenderer.invoke(LOCAL_ROOT_IPC.authorizePaths, request),
+  extractDropPaths: (files) => {
+    const paths: string[] = [];
+    for (const file of Array.from(files || [])) {
+      try {
+        const resolved = typeof webUtils?.getPathForFile === 'function'
+          ? webUtils.getPathForFile(file)
+          : (file as File & { path?: string }).path;
+        if (typeof resolved === 'string' && resolved) paths.push(resolved);
+      } catch {}
+    }
+    return paths;
+  },
+  add: (request) => ipcRenderer.invoke(LOCAL_ROOT_IPC.add, request),
+  remove: (request) => ipcRenderer.invoke(LOCAL_ROOT_IPC.remove, request),
+  verify: (request) => ipcRenderer.invoke(LOCAL_ROOT_IPC.verify, request),
+  listEntries: (request) => ipcRenderer.invoke(LOCAL_ROOT_IPC.listEntries, request),
+  resolvePreviewFile: (request) => ipcRenderer.invoke(LOCAL_ROOT_IPC.resolvePreviewFile, request),
+} satisfies LocalRootBridge);
+
+contextBridge.exposeInMainWorld('workbenchS3Ops', {
+  createDirectory: (request) => ipcRenderer.invoke(S3_OPS_IPC.createDirectory, request),
+  previewDelete: (request) => ipcRenderer.invoke(S3_OPS_IPC.previewDelete, request),
+  executeDelete: (request) => ipcRenderer.invoke(S3_OPS_IPC.executeDelete, request),
+  signReadUrl: (request) => ipcRenderer.invoke(S3_OPS_IPC.signReadUrl, request),
+  headObject: (request) => ipcRenderer.invoke(S3_OPS_IPC.headObject, request),
+  renameObject: (request) => ipcRenderer.invoke(S3_OPS_IPC.renameObject, request),
+  updateObjectMetadata: (request) => ipcRenderer.invoke(S3_OPS_IPC.updateObjectMetadata, request),
+  putTextObject: (request) => ipcRenderer.invoke(S3_OPS_IPC.putTextObject, request),
+} satisfies S3OpsBridge);
+
 contextBridge.exposeInMainWorld('storage', {
   emit(event: string, ...args: any[]) {
     eventBus.emit(event, ...args)
@@ -122,19 +305,28 @@ contextBridge.exposeInMainWorld('storage', {
   onTraffic(listener: (stats: any) => void) {
     const handler = (stats: any) => listener(stats);
     trafficMonitor.on('stats', handler);
-    return () => trafficMonitor.removeListener('stats', handler);
+    return () => { trafficMonitor.removeListener('stats', handler); };
   },
   changeConfig(key: string, connection: Connection): void {
-    storages[key]?.changeConfig(connection);
+    getStorage(key)?.changeConfig(connection);
+  },
+  openBrowseSession(connection: Connection): string {
+    return getReadOnlyBrowsers().open(connection);
+  },
+  closeBrowseSession(sessionId: string): void {
+    getReadOnlyBrowsers().close(sessionId);
+  },
+  listBrowseObjects(sessionId: string, prefix: string, cursor: string | null, options: ListObjectsOptions): Promise<ListObjectsResponse> {
+    return getReadOnlyBrowsers().list(sessionId, prefix, cursor, options);
   },
   setTarget(key: string, bucket: string, pathPrefix?: string): void {
-    storages[key]?.setTarget(bucket, pathPrefix);
+    getStorage(key)?.setTarget(bucket, pathPrefix);
   },
   listBuckets(key: string): Promise<string[]> {
-    return storages[key]?.listBuckets();
+    return getStorage(key)!.listBuckets();
   },
   getObject(key: string, options: TransferObjectOption): void {
-    const storage = storages[key];
+    const storage = getStorage(key)!;
     const job = {
       type: 'download' as const,
       ...createTransferJob(key, storage, options),
@@ -150,7 +342,7 @@ contextBridge.exposeInMainWorld('storage', {
     getTransfer().Add(job);
   },
   putObject(key: string, options: TransferObjectOption): void {
-    const storage = storages[key];
+    const storage = getStorage(key)!;
     const job = {
       type: 'upload' as const,
       ...createTransferJob(key, storage, options),
@@ -163,23 +355,23 @@ contextBridge.exposeInMainWorld('storage', {
     });
     getTransfer().Add(job);
   },
-  listObjects(key: string, prefix: string, startAfter: string, options?: { abortSignal?: AbortSignal }): Promise<ListObjectsResponse> {
-    return storages[key]?.listObjects(prefix, startAfter, options);
+  listObjects(key: string, prefix: string, startAfter: string, options?: ListObjectsOptions): Promise<ListObjectsResponse> {
+    return getStorage(key)!.listObjects(prefix, startAfter, options);
   },
   deleteObject(key: string, filenames: string[]): Promise<DeleteObjectResponse> {
-    return storages[key]?.deleteObject(filenames);
+    return getStorage(key)!.deleteObject(filenames);
   },
   signObject(key: string, objectName: string): Promise<SignObjectResponse> {
-    return storages[key]?.signObject(objectName);
+    return getStorage(key)!.signObject(objectName);
   },
   createDirectory(key: string, prefix: string): Promise<CreateDirectoryResponse> {
-    return storages[key]?.createDirectory(prefix);
+    return getStorage(key)!.createDirectory(prefix);
   },
   deleteDirectory(key: string, prefix: string): Promise<CreateDirectoryResponse> {
-    return storages[key]?.deleteDirectory(prefix);
+    return getStorage(key)!.deleteDirectory(prefix);
   },
   headObject(key: string, objectName: string): Promise<HeadObjectResponse> {
-    return storages[key]?.headObject(objectName);
+    return getStorage(key)!.headObject(objectName);
   },
   listQueue(offset: number, limit: number) {
     return getTransfer().listQueue(offset, limit)
@@ -456,6 +648,14 @@ contextBridge.exposeInMainWorld('previewWindow', {
     ipcRenderer.on(PREVIEW_IPC.saveText, handler);
     return () => ipcRenderer.removeListener(PREVIEW_IPC.saveText, handler);
   },
+  reportSaveTextResult(result: PreviewTextSaveResult) {
+    ipcRenderer.send(PREVIEW_IPC.saveTextResult, result);
+  },
+  onSaveTextResult(listener: (result: PreviewTextSaveResult) => void) {
+    const handler = (_event: IpcRendererEvent, result: PreviewTextSaveResult) => listener(result);
+    ipcRenderer.on(PREVIEW_IPC.saveTextResult, handler);
+    return () => ipcRenderer.removeListener(PREVIEW_IPC.saveTextResult, handler);
+  },
   requestDownload(request: PreviewDownloadRequest) {
     ipcRenderer.send(PREVIEW_IPC.requestDownload, request);
   },
@@ -472,14 +672,20 @@ contextBridge.exposeInMainWorld('fuse', {
   },
   availableDriveLetters(): string[] {
     if (nodeOs.platform() !== 'win32') return [];
-    const drives: string[] = [];
-    for (let code = 65; code <= 90; code++) {
-      const drive = `${String.fromCharCode(code)}:`;
-      try {
-        if (!fse.existsSync(`${drive}\\`)) drives.push(drive);
-      } catch {}
+    const bitmask = getKernel32LogicalDrivesBitmask();
+    // 发现失败（bitmask <= 0）时返回空数组而非同步 A-Z 扫描或误报全部盘符可用。
+    if (bitmask <= 0) return [];
+    const free: string[] = [];
+    for (let code = 0; code < 26; code++) {
+      if ((bitmask & (1 << code)) === 0) {
+        free.push(`${String.fromCharCode(65 + code)}:`);
+      }
     }
-    return drives;
+    return free;
+  },
+
+  getDriveSnapshot() {
+    return Fuse.getDriveSnapshot();
   },
 
   getMountStatus(mountTarget: MountTarget) {
