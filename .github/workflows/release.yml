@@ -32,7 +32,7 @@ jobs:
               release/*.zip
               release/latest-win32.yml
           - name: macOS (Apple Silicon & Intel)
-            os: macos-15
+            os: macos-15-intel
             command: npm run build:mac:all
             artifact: bucketview-macos
             manifest: latest-darwin.yml
