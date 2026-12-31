@@ -1,7 +1,7 @@
 <template>
   <div class="app-shell">
     <div class="app-custom-titlebar" :class="{ 'is-macos': isMacOs }">
-      <img src="/favicon.svg" alt="logo" class="titlebar-logo" />
+      <img src="/logo-mark.svg" alt="logo" class="titlebar-logo" />
       <span class="titlebar-title">BucketView</span>
       <button class="titlebar-version" title="关于 BucketView" @click="aboutOpen = true">v{{ appVersion }}</button>
       <button v-if="isLegacyRoute" class="titlebar-switch-btn" @click="backToWorkbench">返回新版工作台</button>
@@ -200,7 +200,11 @@ export default defineComponent({
     });
     const isDarkTheme = computed(() => settingStore.themeMode === 'dark');
     watch(isDarkTheme, dark => {
-      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      const mode = dark ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', mode);
+      try {
+        native?.setThemeMode?.(mode);
+      } catch {}
     }, { immediate: true });
 
     const exitConfirmOpen = ref(false);
@@ -429,7 +433,7 @@ html:has(.app-custom-titlebar) {
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: var(--bv-text-secondary, #4b5563);
+  color: var(--bv-muted, #64748b);
   cursor: pointer;
 }
 
@@ -482,7 +486,7 @@ html:has(.app-custom-titlebar) {
 .app-native-close {
   border: 0;
   background: transparent;
-  color: var(--bv-text-muted, #64748b);
+  color: var(--bv-muted, #64748b);
   font-size: 18px;
   line-height: 1;
   width: 26px;
@@ -491,7 +495,7 @@ html:has(.app-custom-titlebar) {
   cursor: pointer;
 
   &:hover {
-    background: var(--bv-surface-hover, rgba(148, 163, 184, 0.16));
+    background: var(--bv-hover, rgba(148, 163, 184, 0.16));
     color: var(--bv-text, #111827);
   }
 }
@@ -524,7 +528,7 @@ html:has(.app-custom-titlebar) {
     margin: 0;
     font-size: 12px;
     line-height: 1.6;
-    color: var(--bv-text-secondary, #475569);
+    color: var(--bv-muted, #64748b);
   }
 }
 
@@ -537,7 +541,7 @@ html:has(.app-custom-titlebar) {
   font-weight: 500;
   border: 1px solid var(--bv-border, #e2e8f0);
   background: var(--bv-surface-subtle, #f8fafc);
-  color: var(--bv-text-secondary, #475569);
+  color: var(--bv-muted, #64748b);
 
   &.is-green {
     background: rgba(16, 185, 129, 0.14);
@@ -584,7 +588,7 @@ html:has(.app-custom-titlebar) {
 
 .app-progress-text {
   font-size: 11px;
-  color: var(--bv-text-muted, #64748b);
+  color: var(--bv-muted, #64748b);
   font-variant-numeric: tabular-nums;
 }
 
@@ -620,7 +624,7 @@ html:has(.app-custom-titlebar) {
     margin: 2px 0 0;
     font-size: 11px;
     line-height: 1.5;
-    color: var(--bv-text-secondary, #475569);
+    color: var(--bv-muted, #64748b);
   }
 }
 
@@ -637,8 +641,9 @@ html:has(.app-custom-titlebar) {
 }
 
 .about-logo {
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
 }
 
 .about-product-name {
@@ -650,14 +655,14 @@ html:has(.app-custom-titlebar) {
 .about-version {
   margin-top: 2px;
   font-size: 12px;
-  color: var(--bv-text-muted, #64748b);
+  color: var(--bv-muted, #64748b);
 }
 
 .about-description,
 .about-copyright {
   font-size: 12px;
   line-height: 1.7;
-  color: var(--bv-text-secondary, #475569);
+  color: var(--bv-muted, #64748b);
 }
 
 .about-link {
@@ -692,21 +697,42 @@ html:has(.app-custom-titlebar) {
   margin: 8px 0;
   min-height: 18px;
   font-size: 12px;
-  color: var(--bv-text-secondary, #475569);
+  color: var(--bv-muted, #64748b);
 }
 
 .about-update-actions {
   justify-content: flex-end;
 }
 
+@keyframes app-shell-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.app-shell {
+  animation: app-shell-enter 160ms cubic-bezier(0.16, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell {
+    animation: none;
+  }
+}
+
+html,
+body,
+.app-main-content-wrapper {
+  background-color: var(--bv-background, #f1f3f6);
+}
+
 :root[data-theme='dark'] {
   color-scheme: dark;
   body {
-    background-color: var(--bv-bg, #141414);
-    color: var(--bv-text, rgba(255, 255, 255, 0.85));
+    background-color: var(--bv-background, #181d25);
+    color: var(--bv-text, #e0e7f0);
   }
   .app-main-content-wrapper {
-    background-color: var(--bv-bg, #141414);
+    background-color: var(--bv-background, #181d25);
   }
 }
 
@@ -750,8 +776,8 @@ html:has(.app-custom-titlebar) {
   }
 
   .titlebar-logo {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     margin-right: 8px;
     user-select: none;
     -webkit-user-drag: none;
@@ -760,7 +786,7 @@ html:has(.app-custom-titlebar) {
   .titlebar-title {
     font-size: 12px;
     font-weight: 600;
-    color: var(--bv-text-secondary, #475569);
+    color: var(--bv-text, #26374b);
   }
 
   .titlebar-version {
@@ -769,7 +795,7 @@ html:has(.app-custom-titlebar) {
     border: 1px solid var(--bv-border, #e2e8f0);
     border-radius: 10px;
     background: var(--bv-surface-subtle, #f8fafc);
-    color: var(--bv-text-muted, #64748b);
+    color: var(--bv-muted, #64748b);
     font-size: 10px;
     line-height: 16px;
     cursor: pointer;
@@ -787,7 +813,7 @@ html:has(.app-custom-titlebar) {
     border: 1px solid var(--bv-border, #e2e8f0);
     border-radius: 6px;
     background: var(--bv-surface-subtle, #f8fafc);
-    color: var(--bv-text-secondary, #475569);
+    color: var(--bv-text, #26374b);
     font-size: 11px;
     line-height: 18px;
     cursor: pointer;
@@ -811,7 +837,7 @@ html:has(.app-custom-titlebar) {
   border: 1px solid var(--bv-border, #d1d5db);
   border-radius: 6px;
   background: var(--bv-surface, #ffffff);
-  color: var(--bv-text-secondary, #475569);
+  color: var(--bv-text, #26374b);
   font-size: 12px;
   line-height: 1;
   cursor: pointer;
@@ -820,7 +846,7 @@ html:has(.app-custom-titlebar) {
 
   &:hover:not(:disabled) {
     color: var(--bv-text, #111827);
-    background: var(--bv-surface-hover, rgba(148, 163, 184, 0.14));
+    background: var(--bv-hover, rgba(148, 163, 184, 0.14));
   }
   &:disabled { cursor: not-allowed; opacity: 0.55; }
   &.is-loading { cursor: progress; }

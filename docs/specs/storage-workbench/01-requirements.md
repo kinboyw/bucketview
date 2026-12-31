@@ -262,3 +262,12 @@
 | REQ-112 | 构建与打包链路必须支持 Apple Silicon（`darwin-arm64`）原生 `better-sqlite3` Electron ABI 构建、`.app/Contents/Resources` 原生依赖裁剪与 `BucketView_*_darwin_arm64.zip` 产物生成，并在远程 Apple Silicon 实机（`macstudio`）与本地 Windows 双平台完成合同套件、隔离回路 S3 + Electron UI 端到端测试及 `.app` 启动验收。 | AT-165, AT-166 |
 
 模块：MOD-01、MOD-02、MOD-06、MOD-08、MOD-09、MOD-11、MOD-12。设计：DS-26、DS-01、DS-06、DS-09、DS-11、DS-12、DS-13、DS-24、DS-25。计划：WP-39、WP-40、WP-41。详细合同见 [26-performance-and-macos-adaptation.md](26-performance-and-macos-adaptation.md)。已按 WP-39 至 WP-41 在 Windows 与 macOS Apple Silicon（`macstudio`）双端完成并验证。
+
+## 19. 品牌图标纯矢量焕新与无闪屏启动界面增量
+
+| 编号 | 要求 | 验收 |
+| --- | --- | --- |
+| REQ-113 | 应用图标必须替换为方向 A（双层晴空存储舱）纯矢量 `public/favicon.svg`（`1024×1024` viewBox、`< 4 KiB`、零内嵌位图）与 `16px` 专用光学微缩标 `public/logo-mark.svg`（`24×24` viewBox、`< 2 KiB`），并由其派生 `favicon.png`、`tray-icon.png`、多分辨率 `favicon.ico`（`16/24` 使用微缩标）与原生 `iconutil` 生成的 `favicon.icns`，同时清理冗余的 `favicon_b.*` / `favicon_w.*` 旧文件。 | AT-167 |
+| REQ-114 | 应用必须移除独立 `#141414` 黑底 `loadingWin` 启动窗（`electron/main/loading.ts`），在主进程创建主窗口前读取持久化的 `app.themeMode` 预设 `backgroundColor`（亮色 `#f1f3f6` / 暗色 `#181d25`），并通过 `set-theme-mode` 通道与 `index.html` 同步内联脚本及 `App.vue` `160ms` 轻量淡入实现零闪屏启动，同时修正 `App.vue` 旧 `--bv-bg` 变量回退与 `16px` 标题栏图标尺寸。 | AT-168 |
+
+模块：MOD-01、MOD-12。设计：DS-27、DS-10、DS-12、DS-26。计划：WP-42。详细合同见 [27-brand-icon-and-launch-ui.md](27-brand-icon-and-launch-ui.md)。

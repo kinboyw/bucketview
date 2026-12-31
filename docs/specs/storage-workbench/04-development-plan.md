@@ -441,6 +441,15 @@ sync/move/delete 只在其预演、结果和范围保护通过后开启。基础
 - C（Windows 本地全量回归与维护文档归档）：在本地 Windows 重新执行全套合同脚本、性能基准与 WSL 双节点 MinIO + Electron UI 全量回归，确认零回归后输出双平台性能对比与验收归档报告，同步 `01`、`05`、`06` 文档。
 - 回退：远程测试严格使用独立 `--user-data-dir` 与 `127.0.0.1` 临时回路端口，严禁改动宿主个人文件或残留后台守护进程。
 
+### WP-42 品牌图标纯矢量焕新与无闪屏启动界面重构
+
+关联 REQ-113、REQ-114、DS-27、DS-10、DS-12、DS-26。验收 AT-167、AT-168。详细合同见 [27-brand-icon-and-launch-ui.md](27-brand-icon-and-launch-ui.md)。
+
+- A（纯矢量 SVG 资产与多平台图标派生）：落地方向 A「双层晴空存储舱」纯矢量 `public/favicon.svg` 与 `16px` 专用光学微缩标 `public/logo-mark.svg`，通过无头 Chromium 高清光栅化与 Pillow / macOS `iconutil` 生成 `favicon.png`、`tray-icon.png`、多分辨率 `favicon.ico` 与 `favicon.icns`，删除 `favicon_b.*` / `favicon_w.*` 冗余旧资产。
+- B（无闪屏同主题直出与标题栏细节收口）：删除 `electron/main/loading.ts` 与 `loadingWin` 独立启动窗；在 `electron/main/index.ts` 读取 `electron-store` 持久化 `app.themeMode` 预设主窗 `backgroundColor`（`#f1f3f6` / `#181d25`）与非 macOS `titleBarOverlay.symbolColor`；新增 `set-theme-mode` IPC、`index.html` 首帧内联主题底色、`App.vue` `16px` 标题栏微缩标与 `160ms` 淡入，并清理 `--bv-bg, #141414` 遗留变量。
+- C（冷启动验证、视觉渲染截图与回归沉淀）：执行 `ste-lint.py`、`verify:storage-specs`、资产与图标帧检验脚本、`benchmark-workbench-perf.mjs`、`verify:electron-workbench-ui` 及实机亮/暗主题启动与关于弹窗截图复核。
+- 回退：仅替换静态图标与启动呈现，不触及主进程安全守卫、凭据仓库或传输/挂载逻辑；如发现图标渲染瑕疵，直接调整对应 `.svg` 源文件并重新派生。
+
 ## 6. 每次迭代的完成定义
 
 1. PR 列出需求、模块、设计、工作包与验收编号。

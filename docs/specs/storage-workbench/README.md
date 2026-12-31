@@ -82,6 +82,7 @@ S3 纯模型、显式旧格式适配和配置中心只读示例已实现，详�
 | [24-v1-production-ux-redesign.md](24-v1-production-ux-redesign.md) | 1.0 生产级轻传输抽屉与迷你状态条、双栏对比拖拽、远端检索、书签、四导航设置与 S3 编辑规范（ASD-STE100） | 产品、前端、桌面、安全与验收人员 |
 | [25-transfer-center-ledger-pipeline.md](25-transfer-center-ledger-pipeline.md) | 统一传输中心页面、SQLite v6 逐文件执行台账与双端点可视化传输管道创建规范（ASD-STE100） | 产品、前端、桌面、安全与验收人员 |
 | [26-performance-and-macos-adaptation.md](26-performance-and-macos-adaptation.md) | 首屏分包瘦身、Preload 惰性加载、SQLite/本地列表热路径优化与 macOS Apple Silicon 适配部署规范（ASD-STE100） | 产品、前端、桌面、平台与验收人员 |
+| [27-brand-icon-and-launch-ui.md](27-brand-icon-and-launch-ui.md) | 方向 A 纯矢量品牌图标体系、小尺寸光学微缩标与无闪屏同主题直出启动界面规范（ASD-STE100） | 产品、设计、前端与桌面开发人员 |
 | [validation/2026-11-11-design-legacy-review.md](validation/2026-11-11-design-legacy-review.md) | 设计稿与旧前端对照、已复现缺口及 Electron 分层门禁 | 产品、前端、桌面与验收人员 |
 
 最新 UI 与任务设计见 [09-navigation-and-task-manager.md](09-navigation-and-task-manager.md)。该决定替代旧稿的永久多一级导航和默认源目标双面板，不取消独立位置与执行安全约束。 v0.4 明确双存储每侧各自包含目录导航 + 内容，不共享目录树，不使用源 / 目标导航切换 Tab。

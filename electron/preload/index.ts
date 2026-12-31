@@ -561,6 +561,9 @@ contextBridge.exposeInMainWorld('native', {
   setTransferConcurrency(value: number): void {
     ipcRenderer.send('set-transfer-concurrency', value);
   },
+  setThemeMode(mode: 'light' | 'dark'): void {
+    ipcRenderer.send('set-theme-mode', mode === 'dark' ? 'dark' : 'light');
+  },
   async getLogPath(): Promise<{ file: string; directory: string }> {
     return ipcRenderer.invoke('app-get-log-path');
   },

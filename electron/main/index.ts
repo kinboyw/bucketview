@@ -45,7 +45,6 @@ import {
 } from './storage-workbench/connection-handler'
 import { CopyPreparationService, createCopyPreparationHandler } from './storage-workbench/copy-preparation'
 import * as remoteMain from '@electron/remote/main';
-import loadingHtml from "./loading";
 import { Platform } from "../common";
 import Store from "electron-store";
 import { Fuse } from '../preload/storage/fuse';
@@ -978,6 +977,21 @@ process.on('SIGINT', () => { cleanup(); process.exit(0) })
 process.on('SIGTERM', () => { cleanup(); process.exit(0) })
 
 const MIN_WIN_WIDTH = 840, MIN_WIN_HEIGHT = 540;
+type AppThemeMode = 'light' | 'dark';
+const getMainBackgroundColor = (mode: AppThemeMode) => (mode === 'dark' ? '#181d25' : '#f1f3f6');
+const getMainTitleBarOverlay = (mode: AppThemeMode) => ({
+  color: 'rgba(0,0,0,0)',
+  symbolColor: mode === 'dark' ? '#9aa9bb' : '#64748b',
+  height: 32,
+});
+const readPersistedThemeMode = (): AppThemeMode => {
+  try {
+    const store = new Store();
+    return store.get('app.themeMode') === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+};
 
 async function createWindow() {
   if (win && !win.isDestroyed()) {
@@ -990,23 +1004,7 @@ async function createWindow() {
   const primaryWorkArea = screen.getPrimaryDisplay().workAreaSize;
   const initialWinWidth = Math.min(1240, Math.max(MIN_WIN_WIDTH, primaryWorkArea.width - 80));
   const initialWinHeight = Math.min(800, Math.max(MIN_WIN_HEIGHT, primaryWorkArea.height - 80));
-  const loadingWin = new BrowserWindow({
-    show: false,
-    frame: false, // 无边框（窗口、工具栏等），只包含网页内容
-    width: initialWinWidth,
-    height: initialWinHeight,
-    minWidth: MIN_WIN_WIDTH,
-    minHeight: MIN_WIN_HEIGHT,
-    resizable: false,
-    backgroundColor: '#141414',
-    transparent: false,
-  });
-
-  void loadingWin.loadURL(loadingHtml);
-  loadingWin.once('ready-to-show', () => {
-    logStartup('splash-ready');
-    loadingWin.show();
-  })
+  const initialThemeMode = readPersistedThemeMode();
 
   win = new BrowserWindow({
     title: 'BucketView',
@@ -1018,13 +1016,10 @@ async function createWindow() {
       : {
           icon: nodePath.join(process.env.PUBLIC, 'favicon.ico'),
           titleBarStyle: 'hidden' as const,
-          titleBarOverlay: {
-            color: 'rgba(0,0,0,0)',
-            symbolColor: '#747474',
-            height: 32,
-          },
+          titleBarOverlay: getMainTitleBarOverlay(initialThemeMode),
         }),
     show: false,
+    backgroundColor: getMainBackgroundColor(initialThemeMode),
     width: initialWinWidth,
     height: initialWinHeight,
     minWidth: MIN_WIN_WIDTH,
@@ -1256,15 +1251,28 @@ async function createWindow() {
     }, 5000);
   };
 
+  ipcMain.removeAllListeners('set-theme-mode');
+  ipcMain.on('set-theme-mode', (_event, mode: unknown) => {
+    const next: AppThemeMode = mode === 'dark' ? 'dark' : 'light';
+    try {
+      const store = new Store();
+      store.set('app.themeMode', next);
+    } catch (error) {
+      logger.warn('main', 'failed to persist themeMode', error);
+    }
+    if (win && !win.isDestroyed()) {
+      win.setBackgroundColor(getMainBackgroundColor(next));
+      if (!Platform.macos()) {
+        win.setTitleBarOverlay(getMainTitleBarOverlay(next));
+      }
+    }
+  });
+
   const showMainWindowAndCheckUpdate = async () => {
     if (mainWindowShown || !win || win.isDestroyed()) return;
     mainWindowShown = true;
     logStartup('main-window-shown');
     win.show();
-    if (!loadingWin.isDestroyed()) {
-      loadingWin.hide();
-      loadingWin.close();
-    }
     scheduleStartupUpdateCheck();
   };
 
@@ -1398,7 +1406,7 @@ app.whenReady().then(async () => {
   }
 
   try {
-    tray = new Tray(nativeImage.createFromPath(nodePath.join(process.env.PUBLIC, "favicon.png")).resize({ width: 16, height: 16 }));
+    tray = new Tray(nativeImage.createFromPath(nodePath.join(process.env.PUBLIC, "tray-icon.png")).resize({ width: 16, height: 16, quality: 'best' }));
   } catch (err) {
     console.error('[main] Failed to create tray:', err);
   }

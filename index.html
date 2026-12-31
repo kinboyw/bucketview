@@ -6,6 +6,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'unsafe-inline';" />
     <title>BucketView</title>
+    <style>
+      html, body { margin: 0; background-color: #f1f3f6; }
+      html[data-theme="dark"], html[data-theme="dark"] body { background-color: #181d25; }
+    </style>
+    <script>
+      try {
+        var raw = localStorage.getItem('setting');
+        var theme = raw && JSON.parse(raw).themeMode === 'dark' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', theme);
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="app"></div>

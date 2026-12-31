@@ -161,6 +161,9 @@ export const useSettingStore = defineStore('setting', {
     setThemeMode(mode: 'light' | 'dark') {
       this.themeMode = mode;
       document.documentElement.setAttribute('data-theme', mode);
+      try {
+        (window as any).native?.setThemeMode?.(mode);
+      } catch {}
     },
     setListLoadMode(mode: 'pagination' | 'waterfall') {
       this.listLoadMode = mode;

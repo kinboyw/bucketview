@@ -220,6 +220,7 @@ export interface PreloadNative {
   ensureRclone: (preferredPath?: string) => Promise<{ success: boolean; path?: string; message?: string; source?: string }>;
   appVersion: () => string;
   setTransferConcurrency?: (value: number) => void;
+  setThemeMode?: (mode: 'light' | 'dark') => void;
   getLogPath?: () => Promise<{ file: string; directory: string }>;
   openLogDirectory?: () => Promise<{ success: boolean; message?: string }>;
   readRecentLogs?: (limit?: number) => Promise<any[]>;

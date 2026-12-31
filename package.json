@@ -1,7 +1,7 @@
 {
   "name": "bucketview",
   "productName": "BucketView",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "main": "dist-electron/main/index.js",
   "description": "A cross-platform desktop client for S3-compatible object storage.",
   "author": "Kinboy",
@@ -72,6 +72,7 @@
     "verify:platform-retirement": "node scripts/verify-platform-retirement.mjs",
     "verify:diagnostics": "node scripts/verify-diagnostics.mjs",
     "verify:mount-service": "node scripts/verify-mount-service.mjs",
+    "verify:brand-launch": "node scripts/verify-brand-launch.mjs",
     "verify:transfer-resume": "node scripts/verify-transfer-resume.mjs",
     "cdp:status": "node scripts/cdp-status.mjs",
     "audit:platform-reliability": "node scripts/audit-platform-reliability.mjs"

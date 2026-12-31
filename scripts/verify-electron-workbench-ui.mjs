@@ -161,6 +161,33 @@ try {
   assert.equal(await page.locator('.source-tab').count(), 0);
   record('AT-121a: Default "/" mounts WorkbenchApp with clean state and zero demo banners.');
 
+  // AT-167/AT-168 runtime check: crisp 16px logo-mark titlebar icon, About modal favicon.svg, and native setThemeMode
+  const brandMeta = await page.evaluate(() => {
+    const tbLogo = document.querySelector('.titlebar-logo');
+    const tbRect = tbLogo?.getBoundingClientRect();
+    return {
+      tbSrc: tbLogo?.getAttribute('src') || '',
+      tbComplete: Boolean(tbLogo?.complete && tbLogo?.naturalWidth > 0),
+      tbWidth: Math.round(tbRect?.width || 0),
+      tbHeight: Math.round(tbRect?.height || 0),
+      hasSetThemeMode: typeof window.native?.setThemeMode === 'function',
+      lightBg: getComputedStyle(document.body).backgroundColor,
+    };
+  });
+  assert.equal(brandMeta.tbSrc.endsWith('/logo-mark.svg'), true, `Expected /logo-mark.svg in titlebar, got ${brandMeta.tbSrc}`);
+  assert.equal(brandMeta.tbComplete, true, 'Titlebar logo-mark.svg must load cleanly');
+  assert.equal(brandMeta.tbWidth === 16 && brandMeta.tbHeight === 16, true, `Expected 16x16 titlebar logo, got ${brandMeta.tbWidth}x${brandMeta.tbHeight}`);
+  assert.equal(brandMeta.hasSetThemeMode, true, 'window.native.setThemeMode must be exposed');
+  assert.equal(brandMeta.lightBg, 'rgb(241, 243, 246)', `Expected light background rgb(241, 243, 246), got ${brandMeta.lightBg}`);
+  await page.locator('.titlebar-version').click();
+  const aboutDlg = page.getByRole('dialog', { name: '关于 BucketView' });
+  await aboutDlg.waitFor();
+  const aboutLogoOk = await aboutDlg.locator('.about-logo').evaluate(img => (img.getAttribute('src') || '').endsWith('/favicon.svg') && img.complete && img.naturalWidth > 0);
+  assert.equal(aboutLogoOk, true, 'About dialog must render pure vector favicon.svg cleanly');
+  await aboutDlg.getByRole('button', { name: '关闭关于弹窗' }).click();
+  await aboutDlg.waitFor({ state: 'detached' });
+  record('AT-167/AT-168: Titlebar 16px logo-mark.svg, About favicon.svg, light pre-paint #f1f3f6 & setThemeMode verified.');
+
   // Verify preload bridge isolation: storage queues unused, workbench* exposed
   const bridges = await page.evaluate(() => ({
     browse: typeof window.workbenchBrowse?.connections === 'function',

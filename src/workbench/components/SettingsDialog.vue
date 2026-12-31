@@ -245,7 +245,7 @@ const diagGap = ref(false);
 const diagCopiedId = ref('');
 let stopDiagBatchListener: (() => void) | null = null;
 const appVersion = computed(() => {
-  try { return native?.appVersion?.() || '2.0.0'; } catch { return '2.0.0'; }
+  try { return native?.appVersion?.() || '2.0.1'; } catch { return '2.0.1'; }
 });
 
 const selectedConnection = computed<S3StorageConnection | undefined>(() =>

@@ -394,6 +394,15 @@ NFS 挂载必须记录节点、挂载点、export/文件系统标识、预期只
 
 详细合同见 [26-performance-and-macos-adaptation.md](26-performance-and-macos-adaptation.md)。AT-163 至 AT-166 已按 WP-39 至 WP-41 在远程 Apple Silicon 实机（`macstudio` M2 Max, `darwin-arm64`）与本地 Windows 11（`win32-x64`）双平台完成构建打包、性能基准对账与回路 MinIO + Electron UI 端到端全量验收，详见 [性能优化与 macOS 适配验证记录](validation/2026-12-30-wp39-wp41-performance-and-macos.md)。
 
+## 14.13 品牌图标纯矢量焕新与无闪屏启动界面增量
+
+| 编号 | 夹具与操作 | 通过条件 |
+| --- | --- | --- |
+| AT-167 | 静态核验 `public/favicon.svg`、`public/logo-mark.svg`、`public/favicon.png`、`public/tray-icon.png`、`public/favicon.ico` 与 `public/favicon.icns`，确认冗余 `favicon_b.*` / `favicon_w.*` 已清除，并在实机标题栏、关于弹窗与托盘渲染截图目视核对。 | 两个 SVG 均为纯矢量（零 `<image>` / 零 Base64），体积分别 `< 4 KiB` 与 `< 2 KiB`；`.ico` 含 `16/24/32/48/64/128/256` 帧、`.png` 为 `1024×1024`、`tray-icon.png` 为 `64×64`、`.icns` 通过魔数校验；标题栏 `16×16` 图标清晰无粘连。 |
+| AT-168 | 运行 `scripts/verify-electron-workbench-ui.mjs`、`scripts/benchmark-workbench-perf.mjs` 与静态门禁检查，分别以 `'light'` 与 `'dark'` 持久化主题冷启动应用并切换主题。 | `electron/main/loading.ts` 与 `loadingWin` 已移除，冷启动日志无 `splash-ready`；主窗口直接以 `#f1f3f6`（亮）或 `#181d25`（暗）预设底色直出无黑闪；非 macOS `titleBarOverlay` 跟随主题更新且 `darwin` 不调用 `setTitleBarOverlay`；`App.vue` 不再含 `--bv-bg` / `#141414`。 |
+
+详细合同见 [27-brand-icon-and-launch-ui.md](27-brand-icon-and-launch-ui.md)。
+
 ## 15. 发布准入与拒绝条件
 
 - 基础发布必须通过 REQ 基础要求及 NFR 的适用用例。危险入口未开放时必须有范围批准，不得宣称功能完成。
